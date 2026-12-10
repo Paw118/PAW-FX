@@ -12,7 +12,7 @@ android {
         targetSdk 35
         versionCode 3
         versionName '0.3.0'
-        buildConfigField 'String', 'BRIDGE_BASE_URL', '"https://YOUR-BRIDGE-HOST"'
+        buildConfigField 'String', 'BRIDGE_BASE_URL', '"https://pawfxmobile.duckdns.org"'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
