@@ -1,0 +1,20 @@
+name: Backend validation
+on:
+  push:
+    branches: [paw-fx-v0.3]
+    paths:
+      - 'index.js'
+      - 'license-store.js'
+      - 'package.json'
+      - '.github/workflows/backend-check.yml'
+  pull_request:
+    branches: [paw-fx-v0.3]
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm test
