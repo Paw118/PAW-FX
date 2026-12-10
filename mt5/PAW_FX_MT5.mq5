@@ -1,13 +1,13 @@
 //+------------------------------------------------------------------+
 //|                                                   PAW_FX_MT5.mq5 |
-//| PAW FX - MT5 Demo connection foundation (monitor-only)           |
+//| PAW FX - Exness MT5 Demo monitor-only foundation                 |
 //| IMPORTANT: This build does NOT place, modify, or close orders.    |
 //+------------------------------------------------------------------+
 #property strict
-#property version   "1.00"
-#property description "PAW FX MT5 monitor-only foundation for XAUUSD M1. No trade execution."
+#property version   "1.01"
+#property description "PAW FX monitor-only foundation for Exness XAUUSDm M1. No trade execution."
 
-input string InpRequiredSymbolPrefix = "XAUUSD";
+input string InpRequiredSymbol = "XAUUSDm";
 input ENUM_TIMEFRAMES InpRequiredTimeframe = PERIOD_M1;
 input int InpStatusRefreshSeconds = 5;
 
@@ -21,15 +21,16 @@ int OnInit()
       return INIT_PARAMETERS_INCORRECT;
    }
 
-   g_chart_valid = (StringFind(_Symbol, InpRequiredSymbolPrefix) == 0 &&
+   g_chart_valid = (_Symbol == InpRequiredSymbol &&
                     (ENUM_TIMEFRAMES)_Period == InpRequiredTimeframe);
 
    EventSetTimer(InpStatusRefreshSeconds);
    UpdateStatus();
 
    if(!g_chart_valid)
-      Print("PAW FX WARNING: Attach this EA to the broker's XAUUSD M1 chart. Current chart: ",
-            _Symbol, " / ", EnumToString((ENUM_TIMEFRAMES)_Period));
+      Print("PAW FX WARNING: Attach to exact symbol ", InpRequiredSymbol,
+            " on M1. Current chart: ", _Symbol, " / ",
+            EnumToString((ENUM_TIMEFRAMES)_Period));
    else
       Print("PAW FX: Monitor-only EA initialized on ", _Symbol, " M1.");
 
@@ -51,7 +52,7 @@ void OnTick()
 
 void OnTimer()
 {
-   g_chart_valid = (StringFind(_Symbol, InpRequiredSymbolPrefix) == 0 &&
+   g_chart_valid = (_Symbol == InpRequiredSymbol &&
                     (ENUM_TIMEFRAMES)_Period == InpRequiredTimeframe);
    UpdateStatus();
 }
@@ -62,8 +63,9 @@ void UpdateStatus()
    string trade_state = "DISABLED - MONITOR ONLY";
 
    string panel =
-      "PAW FX | MT5 DEMO\n"
+      "PAW FX | EXNESS MT5 DEMO\n"
       "Symbol: " + _Symbol + "\n" +
+      "Required: " + InpRequiredSymbol + " / M1\n" +
       "Timeframe: " + EnumToString((ENUM_TIMEFRAMES)_Period) + "\n" +
       "Chart check: " + chart_state + "\n" +
       "Trading: " + trade_state + "\n" +
