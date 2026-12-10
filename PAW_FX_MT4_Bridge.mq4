@@ -103,7 +103,7 @@ double LotsForRisk(double stopDistancePrice) {
    if(stopDistancePrice<=0) return 0;
    double riskMoney=AccountEquity()*InpRiskPercent/100.0;
    double tickValue=MarketInfo(Symbol(),MODE_TICKVALUE);
-   double tickSize=MarketInfo(Symbol(),MODE_TICKSIZE);
+   double tickSize=MarketInfo(Symbol(),MODE_TICKSIZE)*Point;
    double step=MarketInfo(Symbol(),MODE_LOTSTEP);
    if(tickValue<=0 || tickSize<=0 || step<=0) return 0;
    double lossPerLot=(stopDistancePrice/tickSize)*tickValue;
@@ -112,7 +112,13 @@ double LotsForRisk(double stopDistancePrice) {
    double minLot=MarketInfo(Symbol(),MODE_MINLOT), maxLot=MarketInfo(Symbol(),MODE_MAXLOT);
    if(lots<minLot) return 0;
    lots=MathMin(maxLot,lots);
-   return NormalizeDouble(lots,2);
+   int lotDigits=2;
+   if(step>=1.0) lotDigits=0;
+   else if(step>=0.1) lotDigits=1;
+   else if(step>=0.01) lotDigits=2;
+   else if(step>=0.001) lotDigits=3;
+   else lotDigits=4;
+   return NormalizeDouble(lots,lotDigits);
 }
 
 void CheckSignal() {
