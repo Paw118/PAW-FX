@@ -53,7 +53,7 @@ function registerLicenseSystem(app, db, config) {
     const row = findAccess.get(sha256(token));
     if (!row || row.status !== "active") return false;
     if (row.expires_at !== null && row.expires_at < now()) return false;
-    return !!row.device_id && safeEqual(row.device_id, deviceId);
+    return !!row.device_id && safeEqual(row.device_id, deviceId) ? row : null;
   }
 
   // Payment-provider adapters must forward the exact raw request body and HMAC-SHA256 signature.
@@ -126,7 +126,7 @@ function registerLicenseSystem(app, db, config) {
     const accessToken = makeAccessToken();
     db.prepare("UPDATE licenses SET device_id=COALESCE(device_id,?),access_token_hash=?,updated_at=? WHERE id=?")
       .run(deviceId, sha256(accessToken), now(), row.id);
-    res.json({ ok: true, accessToken, plan: row.plan, expiresAt: row.expires_at, deviceLimit: 1 });
+    res.json({ ok: true, accessToken, licenseId: row.id, plan: row.plan, expiresAt: row.expires_at, deviceLimit: 1 });
   });
 
   app.post("/api/license/check", (req, res) => {
