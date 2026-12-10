@@ -1,64 +1,78 @@
-# PAW FX Mobile Scalper — Starter Project
+# PAW FX Mobile Scalper v0.3
 
-This is a source-code starter kit for an Android control panel, MT4 EA, MT5 EA, and Node.js bridge.
-It is **not a finished or audited live-trading product**. Run in demo mode first.
+PAW FX is a starter integration for an Android control dashboard, Node.js bridge, and MetaTrader 4/5 Expert Advisors. It is **not audited or ready for live trading**. Test on demo first.
 
-## Architecture
+## Repository layout
 
-Android app <-> HTTPS Node bridge <-> MT4/MT5 Expert Advisors
+- src/main/java/com/pawfx/scalper/MainActivity.kt — Android Jetpack Compose dashboard.
+- src/main/AndroidManifest.xml — Android manifest.
+- index.js — Node.js + Express + SQLite bridge.
+- PAW_FX_MT4_Bridge.mq4 — MT4 EA.
+- PAW_FX_MT5_Bridge.mq5 — MT5 EA.
+- .github/workflows/ — source ZIP and Android build workflows.
 
-Each terminal runs its own EA and polls the bridge. The Android app sends commands to a named terminal.
-The EA must be attached to a chart and the bridge URL must be added to the terminal's WebRequest allow-list.
+## Strategy (unchanged)
 
-## Contents
+- EMA 5 / EMA 20 crossover on closed candles.
+- RSI 14 filter: BUY at/above 52; SELL at/below 48.
+- ATR 14 stop distance = 1.5 × ATR; take profit = 1.5R.
+- Target risk = 0.5% equity per trade; one EA position per symbol/magic.
+- Default spread ceiling = 35 points.
+- No martingale, grid, or recovery multiplier.
 
-- `android/` — Kotlin Android app starter (Jetpack Compose)
-- `server/` — Node.js + Express bridge with SQLite persistence and bearer-token auth
-- `mt4/PAW_FX_MT4_Bridge.mq4` — MT4 Expert Advisor (MQL4)
-- `mt5/PAW_FX_MT5_Bridge.mq5` — MT5 Expert Advisor (MQL5)
-- `docs/` — setup and safety notes
+The strategy is rule-based, not machine learning, and does not guarantee profit.
 
-## Important limitations
+## v0.3 features
 
-1. The included bridge uses a shared API token configured by the operator. For production, use per-terminal credentials, HTTPS, token rotation, rate limiting, audit logs, and a hardened deployment.
-2. The starter EA polls for commands and reports status. Broker-specific symbol suffixes, contract sizing, volume steps, execution modes, and filling policies must be validated on the target broker.
-3. Strategy logic is deliberately conservative and basic: EMA(5)/EMA(20) crossover with RSI(14) filter; ATR(14) determines stop distance. It does not use machine learning and does not guarantee profit.
-4. The 0.5% risk calculation estimates lot size from account equity and stop distance. Validate tick value/tick size behavior for each broker/instrument before live use.
-5. The server's SQLite database and credentials must be protected. Do not expose the bridge directly to the public internet without HTTPS, firewalling, authentication hardening, and operational monitoring.
-6. Android START only arms the EA; AUTO-TRADE is a separate setting. STOP disarms new entries. It does not forcibly close existing broker positions.
+- Server-side daily loss and maximum drawdown circuit breakers.
+- EA-side daily loss and drawdown guards as an additional local check.
+- Manual risk-lock reset command with an audit event. Reset only after reviewing account history and equity.
+- Emergency Stop disarms automation and attempts to close EA positions for the EA magic number on its current chart symbol.
+- Android dashboard polls terminal heartbeat, balance, equity, position count, risk metrics, and recent events.
+- API bearer-token comparison uses constant-time comparison; JSON size limits, basic rate limiting, and response security headers are enabled.
+- The Android app no longer embeds the shared API token in BuildConfig; the operator enters it into the app at runtime. It remains a shared-token starter, not a production identity system.
 
 ## Server setup
 
-```bash
-cd server
+~~~bash
 cp .env.example .env
+# Set API_TOKEN to a cryptographically random value of at least 32 characters.
 npm install
 npm start
-```
+~~~
 
-Set a long random `API_TOKEN` and `PORT`. Put the bridge behind a TLS reverse proxy (e.g. Caddy/Nginx).
-Health check: `GET /health`
+Set DAILY_LOSS_LIMIT_PCT and MAX_DRAWDOWN_PCT deliberately. Defaults are 3% and 10%. Put the service behind HTTPS (for example Caddy or Nginx), firewall the origin, protect the SQLite database, and back up the database. CORS_ORIGIN is optional and should contain only explicitly allowed browser origins; native Android and EA clients do not require browser CORS.
 
 ## MT4 / MT5 setup
 
-1. Compile the relevant `.mq4` or `.mq5` file in MetaEditor.
-2. In terminal settings, allow WebRequest for the exact HTTPS bridge origin, e.g. `https://bridge.example.com`.
-3. Set `InpBridgeUrl` to `https://bridge.example.com`.
-4. Set `InpApiToken` to the same token configured on the server.
-5. Set unique `InpTerminalId` values, e.g. `PAWFX-MT4-01` and `PAWFX-MT5-01`.
-6. Attach EA to a chart. Start on a demo account.
-7. Check the Experts and Journal tabs for errors.
+1. Open the corresponding EA in the matching MetaEditor and compile it.
+2. Add the exact HTTPS bridge origin to the terminal's WebRequest allow-list.
+3. Set InpBridgeUrl, InpApiToken, and a unique InpTerminalId.
+4. Keep InpStartArmed=false and InpStartAuto=false; use the dashboard controls after confirming the demo connection.
+5. Verify broker tick value, tick size, contract size, volume step, minimum lot, stop distance, symbol suffix, and account currency.
+6. Forward-test each broker/instrument independently.
 
-## Android setup
+EA-side daily baseline starts when the EA initializes and rolls at the broker terminal's day boundary. Server-side drawdown high-water data is stored in SQLite. A risk lock remains latched until a manual reset; a reset establishes a new equity baseline and should only be used after a deliberate review.
 
-Open `android/` in Android Studio. Configure `BuildConfig.BRIDGE_BASE_URL` and `BuildConfig.API_TOKEN` for a test build.
-**Do not ship a permanent shared API token inside a public APK.** Production should use a login flow that exchanges credentials for short-lived, scoped tokens.
+## Android build
+
+Open the repository root in Android Studio, or use the GitHub Actions workflow to build app-debug.apk. Set the bridge URL in build.gradle for a private test build, or enter it in the app. The API token is entered at runtime and is not compiled into the APK.
 
 ## Command behavior
 
-- `START`: arm the EA for new signals.
-- `STOP`: disarm new entries; existing positions remain managed by broker SL/TP.
-- `AUTO_ON` / `AUTO_OFF`: enable/disable automated entries.
-- `CLOSE_ALL`: closes positions for the EA magic number on the EA's current symbol only. Use with extreme caution and test on demo.
+- START: arm the EA; it does not by itself enable auto trading.
+- AUTO_ON / AUTO_OFF: enable/disable automated entries.
+- STOP: disarm new entries; it does not close open positions.
+- CLOSE_ALL: attempts to close positions for the EA magic number on the current chart symbol.
+- EMERGENCY_STOP: disarms and attempts to close EA positions for the current chart symbol.
+- RESET_RISK: manually clears a latched risk lock and resets the equity baselines. This is not a routine action.
 
-No real broker login/password is requested by this project.
+## Known limitations before live use
+
+- Shared bearer token is still used by Android and EAs. Production needs user login, per-terminal credentials, short-lived scoped app tokens, secret rotation, and stronger authorization separation.
+- Command queue delivery/acknowledgment is basic; a terminal/network interruption can lose a claimed command. Do not rely on it as a sole emergency mechanism.
+- Emergency close is best-effort and symbol/magic scoped; it does not guarantee execution during market closure, disconnection, or broker rejection.
+- Risk calculations depend on broker-provided tick data and account equity. Validate them for each instrument and currency. The EA local drawdown peak resets when the EA is restarted; the server high-water record persists.
+- MetaEditor compilation and broker-specific forward tests must still be completed. APK CI build must pass before distributing the APK.
+
+No broker login password is requested by this project.
