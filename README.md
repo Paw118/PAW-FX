@@ -1,43 +1,40 @@
-# Robot Scalping M1 — Android + VPS (prototype demo)
+# MOBILE SCALPING PRO M1 — XAUUSD ONLY (NO EA)
 
-This starter project contains:
-- Android Kotlin/Jetpack Compose dashboard (START/STOP, status, risk setting).
-- FastAPI VPS backend with a demo-only trading engine.
-- EMA(9/21) + RSI(14) signal example on M1 candles.
-- Position sizing capped at 1% equity risk, one open position, daily loss stop.
-- An adapter boundary for MT5 Python integration or broker APIs.
+This is a starter source project containing:
+- `android/`: Android app (Kotlin) with a dark candlestick chart and live WebSocket feed.
+- `bridge/`: Python FastAPI WebSocket bridge reading a JSON file written by the MT5 custom indicator.
+- `mt5/`: MQL5 **custom indicator**, not an Expert Advisor.
 
-## Important architecture constraint
-An Android APK cannot directly operate every broker. MT5 does not provide a universal public REST trading API. For an MT5 account without an EA, the common bridge is a Windows VPS running the official MT5 desktop terminal plus the Python `MetaTrader5` package. Other brokers require their own official API and authentication adapter. "Multi-broker" means separate adapters, not one universal connection.
+## Data flow
+MT5 Desktop/VPS custom indicator -> `bridge/data/mt5_signal.json` -> Python WebSocket -> Android app.
 
-This project is deliberately DEMO-ONLY. The included engine simulates orders and does not send real orders. Do not add live execution until the broker adapter, order validation, reconciliation, security review, and extensive demo/forward testing are complete.
+The MT5 indicator writes to the MT5 Common Files folder. Copy/symlink that file to `bridge/data/mt5_signal.json`, or configure the bridge to read the Common Files path. Keep the bridge and MT5 on the same VPS/computer for the simplest setup.
 
-## Run backend
-Python 3.10+:
+## Important
+- This project is source code, not a prebuilt/installable APK.
+- It does not place, modify, or close trades. No EA and no auto trading.
+- The first version uses a lightweight custom Canvas candlestick chart. Feed data must include OHLC bars to draw candles.
+- The sample indicator exports the latest M1 candle, EMA values and indicator readings. Extend it with your broker's exact symbol mapping if the symbol is not literally `XAUUSD`.
+- Test on a demo account first. Indicator signals are informational, not guaranteed trading outcomes.
+
+## Run bridge
 ```bash
-cd backend
+cd bridge
 python -m venv .venv
-# Windows: .venv\Scripts\activate
-# macOS/Linux: source .venv/bin/activate
+# Windows: .venv\\Scripts\\activate
+source .venv/bin/activate
 pip install -r requirements.txt
 uvicorn app:app --host 0.0.0.0 --port 8000
 ```
-Open `http://localhost:8000/docs`.
+For remote access, put the bridge behind HTTPS/WSS (reverse proxy) and add authentication/firewall rules. Do not expose port 8000 openly.
 
-For Android emulator, use `http://10.0.2.2:8000/`. For a physical phone, use the VPS LAN/public HTTPS URL. Never expose an unauthenticated trading server to the public internet; add TLS, authentication, firewall allowlists, and secret management first.
+## Android build
+Open `android/` in Android Studio (recent stable version), let Gradle sync, then Build > Build APK(s).
+Set `WS_URL` in `MainActivity.kt` to your secure `wss://` endpoint. The sample defaults to `ws://10.0.2.2:8000/ws` for Android emulator access to a bridge running on the host machine.
 
-## Android
-Open `android/` in Android Studio (recent version), sync Gradle, then run on an emulator/device. Set `BASE_URL` in `MainActivity.kt` to your backend URL. For local development the manifest permits cleartext HTTP; production must use HTTPS and remove that allowance.
 
-## Demo test
-1. Start backend.
-2. Open `/docs`; call `POST /bot/start`.
-3. Poll `GET /status`.
-4. The engine creates simulated M1 signals/orders only when market candles are supplied to `/market/candles`. The demo endpoint `/demo/tick` generates synthetic candles for UI testing.
-5. Stop with `POST /bot/stop`.
-
-## Strategy assumptions
-- Buy when EMA9 crosses above EMA21 and RSI is 50–70.
-- Sell when EMA9 crosses below EMA21 and RSI is 30–50.
-- SL/TP are illustrative ATR multiples (SL 1.5 ATR, TP 1.5R).
-- No guarantee of profit. Spread, commission, slippage, execution latency, market gaps, and broker symbol rules can materially change results.
+## GitHub Actions APK build
+Upload this project to `Paw118/Robot-Scalping-M1`. The workflow at
+`.github/workflows/android-apk.yml` builds a debug APK on pushes to `main`/`master`.
+Download it from the Actions run's Artifacts section. To publish a GitHub Release,
+push a version tag such as `v1.0.0`; the workflow attaches the APK to the release.
