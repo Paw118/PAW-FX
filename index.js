@@ -169,10 +169,21 @@ app.get("/api/status",(_req,res)=>{
 
 app.post("/api/command",rateLimit(30,60000),(req,res)=>{
   const {terminalId,command}=req.body||{};
-  const allowed=["START","STOP","AUTO_ON","AUTO_OFF","CLOSE_ALL","EMERGENCY_STOP"];
+  const allowed=["START","STOP","AUTO_ON","AUTO_OFF","CLOSE_ALL","EMERGENCY_STOP","RESET_RISK"];
   if(!validId(terminalId)||!allowed.includes(command)) return res.status(400).json({ok:false,error:"invalid command"});
   const terminal=db.prepare("SELECT terminal_id,status_json FROM terminals WHERE terminal_id=?").get(terminalId);
   if(!terminal) return res.status(404).json({ok:false,error:"terminal has not checked in"});
+  if(command==="RESET_RISK") {
+    const equity=Number(JSON.parse(terminal.status_json||"{}").equity||0);
+    if(!Number.isFinite(equity)||equity<=0) return res.status(409).json({ok:false,error:"valid terminal equity is required before resetting risk"});
+    db.prepare(`INSERT INTO risk_state(terminal_id,day_key,day_start_equity,high_water_equity,risk_locked,lock_reason,updated_at)
+      VALUES(?,?,?,?,0,'MANUAL_RESET',?) ON CONFLICT(terminal_id) DO UPDATE SET
+      day_key=excluded.day_key,day_start_equity=excluded.day_start_equity,high_water_equity=excluded.high_water_equity,
+      risk_locked=0,lock_reason='MANUAL_RESET',updated_at=excluded.updated_at`)
+      .run(terminalId,utcDay(),equity,equity,now());
+    db.prepare("INSERT INTO events(terminal_id,event_json,created_at) VALUES(?,?,?)")
+      .run(terminalId,JSON.stringify({type:"risk_reset",equity,warning:"manual reset requested by app"}),now());
+  }
   const risk=getRisk(terminalId);
   if(risk.risk_locked && ["START","AUTO_ON"].includes(command))
     return res.status(423).json({ok:false,error:"risk protection is locked",riskReason:risk.lock_reason});
