@@ -70,7 +70,10 @@ module.exports = function installLicenseStore(app, db) {
     return !!row;
   };
 
-  app.post("/api/store/checkout", async (req,res) => {
+  const requestWindows = new Map();
+  const publicLimit = (max) => (req,res,next) => { const now=Date.now(), key=req.ip+req.path; const old=requestWindows.get(key)||{start:now,count:0}; if(now-old.start>60000){old.start=now;old.count=0;} old.count++; requestWindows.set(key,old); if(old.count>max) return res.status(429).json({ok:false,error:"too many requests"}); next(); };
+
+  app.post("/api/store/checkout", publicLimit(8), async (req,res) => {
     try {
       ready();
       const email=String(req.body?.email||"").trim().toLowerCase();
@@ -125,22 +128,15 @@ module.exports = function installLicenseStore(app, db) {
       if(settled && Number(status.gross_amount)===row.amount) {
         const current=db.prepare("SELECT license_hash FROM store_orders WHERE order_id=?").get(orderId);
         if(!current.license_hash) {
-          const key=makeLicense(), hash=sha(key);
           db.transaction(()=>{
+            const latest=db.prepare("SELECT license_hash FROM store_orders WHERE order_id=?").get(orderId);
+            if(!latest || latest.license_hash) return;
+            const key=makeLicense(), hash=sha(key);
             db.prepare("UPDATE store_orders SET status='paid',license_hash=?,updated_at=? WHERE order_id=? AND license_hash IS NULL")
               .run(hash,t,orderId);
-            db.prepare("INSERT OR IGNORE INTO licenses(license_hash,order_id,created_at) VALUES(?,?,?)").run(hash,orderId,t);
-            db.prepare("UPDATE store_orders SET status='paid',updated_at=? WHERE order_id=?").run(t,orderId);
+            db.prepare("INSERT INTO licenses(license_hash,order_id,created_at) VALUES(?,?,?)").run(hash,orderId,t);
+            db.prepare("INSERT INTO license_key_delivery(order_id,license_key) VALUES(?,?)").run(orderId,encryptKey(key));
           })();
-          // The raw key is intentionally not returned from the webhook. It is revealed once through the order retrieval endpoint.
-          db.prepare("UPDATE store_orders SET license_hash=? WHERE order_id=?").run(hash,orderId);
-          db.prepare("UPDATE store_orders SET status='paid' WHERE order_id=?").run(orderId);
-          db.prepare("INSERT OR REPLACE INTO store_orders(order_id,email,amount,status,snap_token,redirect_url,license_hash,license_delivered,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)")
-            .run(orderId,row.email,row.amount,"paid",row.snap_token,row.redirect_url,hash,0,row.created_at,t);
-          db.prepare("INSERT OR IGNORE INTO licenses(license_hash,order_id,created_at) VALUES(?,?,?)").run(hash,orderId,t);
-          db.prepare("INSERT OR REPLACE INTO store_orders(order_id,email,amount,status,snap_token,redirect_url,license_hash,license_delivered,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)")
-            .run(orderId,row.email,row.amount,"paid",row.snap_token,row.redirect_url,hash,0,row.created_at,t);
-          db.prepare("INSERT OR IGNORE INTO license_key_delivery(order_id,license_key) VALUES(?,?)").run(orderId,encryptKey(key));
         }
       } else if(failed) {
         db.prepare("UPDATE store_orders SET status=?,updated_at=? WHERE order_id=? AND status!='paid'")
@@ -161,7 +157,7 @@ module.exports = function installLicenseStore(app, db) {
       redirectUrl:row.redirect_url,licenseKey:key?.license_key?decryptKey(key.license_key):null});
   });
 
-  app.post("/api/license/activate", (req,res) => {
+  app.post("/api/license/activate", publicLimit(12), (req,res) => {
     try {
       ready();
       const key=String(req.body?.licenseKey||"").trim().toUpperCase();
