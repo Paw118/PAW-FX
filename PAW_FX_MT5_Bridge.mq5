@@ -53,11 +53,13 @@ double NormalizeLots(double lots){
    lots=MathFloor(lots/step)*step;
    if(lots<minv) return 0;
    lots=MathMin(maxv,lots);
-   int digits=(int)MathRound(-MathLog10(step));
-   return NormalizeDouble(lots,MathMax(0,digits));
+   int digits=0; double scaled=step;
+   while(digits<8 && MathAbs(scaled-MathRound(scaled))>1e-8){scaled*=10.0;digits++;}
+   return NormalizeDouble(lots,digits);
 }
 double LotsForRisk(double stopDist){
    double tickVal=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_VALUE_LOSS);
+   if(tickVal<=0) tickVal=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_VALUE);
    double tickSize=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE);
    if(stopDist<=0||tickVal<=0||tickSize<=0) return 0;
    double risk=AccountInfoDouble(ACCOUNT_EQUITY)*InpRiskPercent/100.0;
