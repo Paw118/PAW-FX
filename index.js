@@ -72,8 +72,11 @@ function auth(req,res,next) {
   const a=Buffer.from(supplied), b=Buffer.from(TOKEN);
   const operatorOk=a.length===b.length && crypto.timingSafeEqual(a,b);
   const deviceId=String(req.get("x-device-id")||"");
-  if(!operatorOk && !licenseSystem.validateAccessToken(supplied,deviceId))
-    return res.status(401).json({ok:false,error:"unauthorized or license inactive"});
+  if(!operatorOk) {
+    const license=licenseSystem.validateAccessToken(supplied,deviceId);
+    if(!license) return res.status(401).json({ok:false,error:"unauthorized or license inactive"});
+    req.license=license;
+  }
   next();
 }
 const windows = new Map();
@@ -173,7 +176,9 @@ app.post("/api/terminal/:id/event",(req,res)=>{
 });
 
 app.get("/api/status",(_req,res)=>{
+  const licensePrefix=req.license ? "PAWFX-"+req.license.id+"-" : null;
   const terminals=db.prepare("SELECT terminal_id,platform,account,status_json,last_seen FROM terminals ORDER BY terminal_id").all()
+    .filter(t=>!licensePrefix || t.terminal_id.startsWith(licensePrefix))
     .map(t=>{
       const status=JSON.parse(t.status_json||"{}"), risk=getRisk(t.terminal_id), equity=Number(status.equity||0);
       return {terminalId:t.terminal_id,platform:t.platform,account:t.account,status,lastSeen:t.last_seen,
@@ -186,6 +191,8 @@ app.post("/api/command",rateLimit(30,60000),(req,res)=>{
   const {terminalId,command}=req.body||{};
   const allowed=["START","STOP","AUTO_ON","AUTO_OFF","CLOSE_ALL","EMERGENCY_STOP","RESET_RISK"];
   if(!validId(terminalId)||!allowed.includes(command)) return res.status(400).json({ok:false,error:"invalid command"});
+  if(req.license && !terminalId.startsWith("PAWFX-"+req.license.id+"-"))
+    return res.status(403).json({ok:false,error:"terminal is outside this license"});
   const terminal=db.prepare("SELECT terminal_id,status_json FROM terminals WHERE terminal_id=?").get(terminalId);
   if(!terminal) return res.status(404).json({ok:false,error:"terminal has not checked in"});
   if(command==="RESET_RISK") {
@@ -209,6 +216,8 @@ app.post("/api/command",rateLimit(30,60000),(req,res)=>{
 app.get("/api/events",(req,res)=>{
   const id=req.query.terminalId;
   if(id&&!validId(id)) return res.status(400).json({ok:false,error:"invalid terminal id"});
+  const licensePrefix=req.license ? "PAWFX-"+req.license.id+"-" : null;
+  if(licensePrefix && id && !id.startsWith(licensePrefix)) return res.status(403).json({ok:false,error:"terminal is outside this license"});
   const rows=id?db.prepare("SELECT id,terminal_id,event_json,created_at FROM events WHERE terminal_id=? ORDER BY id DESC LIMIT 100").all(id)
     :db.prepare("SELECT id,terminal_id,event_json,created_at FROM events ORDER BY id DESC LIMIT 100").all();
   res.json({ok:true,events:rows.map(x=>({...x,event:JSON.parse(x.event_json)}))});
