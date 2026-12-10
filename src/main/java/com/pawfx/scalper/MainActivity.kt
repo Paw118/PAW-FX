@@ -282,7 +282,7 @@ fun PawFxScreen() {
                         OutlinedTextField(bridgeUrl, { bridgeUrl = it }, label = { Text("Bridge URL (HTTPS)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(token, { token = it }, label = { Text("API TOKEN") }, singleLine = true,
                             visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
-                            trailingIcon = { TextButton(onClick = { showToken = !showToken }) { Text(if (showToken) "HIDE" else "SHOW") } },
+                            trailingIcon = { TextButton(onClick = { showToken = !showToken }) { Text(if (showToken) "◉" else "◎", fontSize = 20.sp) } },
                             modifier = Modifier.fillMaxWidth())
                         Text("Isi URL HTTPS dan token yang sama dengan konfigurasi Bridge. Jangan bagikan token.", color = Muted, fontSize = 10.sp)
                     }
