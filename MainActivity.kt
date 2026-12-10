@@ -1,118 +1,122 @@
-package com.example.robotscalping
+package com.mobilescalpingpro.m1
 
+import android.app.Activity
 import android.os.Bundle
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import okhttp3.MediaType.Companion.toMediaType
+import android.graphics.*
+import android.view.View
+import android.widget.*
+import okhttp3.*
 import org.json.JSONObject
+import org.json.JSONArray
+import java.util.concurrent.TimeUnit
+import kotlin.math.max
+import kotlin.math.min
 
-private const val BASE_URL = "http://10.0.2.2:8000" // Emulator. Replace with HTTPS VPS URL for deployment.
-private val http = OkHttpClient()
+class MainActivity : Activity() {
+    // Replace with your secured VPS endpoint. Use wss:// outside local testing.
+    private val WS_URL = "ws://10.0.2.2:8000/ws"
+    private val client = OkHttpClient.Builder().pingInterval(20, TimeUnit.SECONDS).build()
+    private var socket: WebSocket? = null
+    private lateinit var status: TextView
+    private lateinit var signal: TextView
+    private lateinit var levels: TextView
+    private lateinit var metrics: TextView
+    private lateinit var chart: CandleChart
+    private val candles = mutableListOf<DoubleArray>()
 
-private suspend fun api(path: String, method: String = "GET", body: String? = null): String =
-    withContext(Dispatchers.IO) {
-        val builder = Request.Builder().url(BASE_URL + path)
-        if (method == "POST") {
-            builder.post((body ?: "{}").toRequestBody("application/json".toMediaType()))
-        } else builder.get()
-        http.newCall(builder.build()).execute().use { response ->
-            if (!response.isSuccessful) error("API error ${response.code}: ${response.body?.string()}")
-            response.body?.string() ?: "{}"
-        }
-    }
-
-class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MaterialTheme { Dashboard() } }
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(18, 18, 18, 12)
+            setBackgroundColor(Color.rgb(10, 16, 26))
+        }
+        fun text(value: String, size: Float, color: Int = Color.WHITE) =
+            TextView(this).apply { text=value; textSize=size; setTextColor(color); setPadding(4,8,4,8) }
+
+        page.addView(text("MOBILE SCALPING PRO M1", 21f))
+        page.addView(text("XAUUSD  •  GOLD  •  M1  •  NO EA", 13f, Color.LTGRAY))
+        status = text("● DISCONNECTED", 13f, Color.YELLOW); page.addView(status)
+        signal = text("WAITING FOR SIGNAL", 19f, Color.LTGRAY); page.addView(signal)
+        chart = CandleChart(this)
+        page.addView(chart, LinearLayout.LayoutParams(-1, 0, 1f))
+        levels = text("ENTRY  —     SL  —     TP1  —     TP2  —     TP3  —", 12f)
+        page.addView(levels)
+        metrics = text("EMA 9/21/50/200  •  RSI —  MACD —  ADX —  ATR —", 12f, Color.LTGRAY)
+        page.addView(metrics)
+        setContentView(page)
+        connect()
     }
+
+    private fun connect() {
+        val request = Request.Builder().url(WS_URL).build()
+        socket = client.newWebSocket(request, object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                runOnUiThread { status.text = "● CONNECTED TO VPS"; status.setTextColor(Color.GREEN) }
+            }
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                runOnUiThread { render(JSONObject(text)) }
+            }
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                runOnUiThread { status.text = "● CONNECTION ERROR"; status.setTextColor(Color.RED) }
+            }
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                runOnUiThread { status.text = "● DISCONNECTED"; status.setTextColor(Color.YELLOW) }
+            }
+        })
+    }
+
+    private fun render(data: JSONObject) {
+        if (data.optString("status") != "CONNECTED") {
+            status.text = data.optString("message", "WAITING FOR MT5")
+            return
+        }
+        val sig = data.optString("signal", "WAIT")
+        signal.text = "SIGNAL: $sig"
+        signal.setTextColor(when(sig) { "BUY" -> Color.rgb(40,220,130); "SELL" -> Color.rgb(255,80,80); else -> Color.LTGRAY })
+        levels.text = "ENTRY ${fmt(data,"entry")}   SL ${fmt(data,"sl")}   TP1 ${fmt(data,"tp1")}   TP2 ${fmt(data,"tp2")}   TP3 ${fmt(data,"tp3")}"
+        metrics.text = "EMA 9 ${fmt(data,"ema9")}  21 ${fmt(data,"ema21")}  50 ${fmt(data,"ema50")}  200 ${fmt(data,"ema200")}\nRSI ${fmt(data,"rsi")}  MACD ${fmt(data,"macd")}  ADX ${fmt(data,"adx")}  ATR ${fmt(data,"atr")}"
+        candles.clear()
+        val arr: JSONArray = data.optJSONArray("bars") ?: JSONArray()
+        for (i in 0 until arr.length()) {
+            val b = arr.getJSONObject(i)
+            candles.add(doubleArrayOf(b.optDouble("o"), b.optDouble("h"), b.optDouble("l"), b.optDouble("c")))
+        }
+        chart.setBars(candles.toList())
+    }
+    private fun fmt(o: JSONObject, key: String) = if(o.optDouble(key,0.0)==0.0) "—" else String.format("%.2f",o.optDouble(key))
+
+    override fun onDestroy() { socket?.close(1000, "app closed"); client.dispatcher.executorService.shutdown(); super.onDestroy() }
 }
 
-@Composable
-fun Dashboard() {
-    val scope = rememberCoroutineScope()
-    var status by remember { mutableStateOf(JSONObject()) }
-    var message by remember { mutableStateOf("Connecting to demo server…") }
-    var busy by remember { mutableStateOf(false) }
-    var symbol by remember { mutableStateOf("EURUSD") }
-
-    suspend fun refresh() {
-        try {
-            status = JSONObject(api("/status"))
-            message = status.optString("last_message", "Connected")
-        } catch (e: Exception) { message = e.message ?: "Connection failed" }
-    }
-    LaunchedEffect(Unit) {
-        refresh()
-        while (true) { delay(3000); refresh() }
-    }
-
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("ROBOT SCALPING M1", style = MaterialTheme.typography.headlineSmall)
-        Text("Android controller • DEMO ONLY", color = MaterialTheme.colorScheme.error)
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (status.optBoolean("running")) "BOT: RUNNING" else "BOT: STOPPED",
-                    style = MaterialTheme.typography.titleLarge)
-                Text("Mode: ${status.optString("mode", "DEMO ONLY")}")
-                Text("Equity: $${status.optDouble("equity", 100.0)}")
-                Text("Daily P/L: $${status.optDouble("daily_pnl", 0.0)}")
-                Text("Risk: ${status.optDouble("risk_percent", 1.0)}% / trade")
-                Text("Symbol: ${status.optString("symbol", symbol)}")
-                Text("Open simulated positions: ${status.optInt("open_positions", 0)}")
-                Text("Last signal: ${status.optString("last_signal", "WAIT")}")
-                Text(message)
-            }
+class CandleChart(context: android.content.Context) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var bars: List<DoubleArray> = emptyList()
+    fun setBars(data: List<DoubleArray>) { bars=data; invalidate() }
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        canvas.drawColor(Color.rgb(13,21,33))
+        if (bars.isEmpty()) {
+            paint.color=Color.LTGRAY; paint.textSize=34f
+            canvas.drawText("Waiting for XAUUSD M1 data…", 24f, height/2f, paint); return
         }
-        OutlinedTextField(value = symbol, onValueChange = { symbol = it.uppercase() },
-            label = { Text("Symbol (contoh EURUSD)") }, modifier = Modifier.fillMaxWidth())
-        Text("Risk fixed at max 1% • daily loss stop 2% • max 1 position")
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(enabled = !busy, onClick = {
-                scope.launch {
-                    busy = true
-                    try {
-                        val safeSymbol = symbol.filter { it.isLetterOrDigit() }
-                        val body = """{"symbol":"$safeSymbol","risk_percent":1.0,"max_daily_loss_percent":2.0,"max_positions":1,"demo_mode":true}"""
-                        api("/settings", "POST", body)
-                        api("/bot/start", "POST")
-                        refresh()
-                    } catch (e: Exception) { message = e.message ?: "Error" }
-                    busy = false
-                }
-            }) { Text("START DEMO") }
-            OutlinedButton(enabled = !busy, onClick = {
-                scope.launch {
-                    busy = true
-                    try { api("/bot/stop", "POST"); refresh() }
-                    catch (e: Exception) { message = e.message ?: "Error" }
-                    busy = false
-                }
-            }) { Text("STOP") }
+        val visible=bars.takeLast(55)
+        val lo=visible.minOf { it[2] }; val hi=visible.maxOf { it[1] }
+        val range=max(hi-lo,0.00001)
+        val top=24f; val bottom=height-28f
+        val step=width.toFloat()/visible.size
+        val scale=(bottom-top)/range
+        for ((i,b) in visible.withIndex()) {
+            val x=(i+0.5f)*step
+            val yH=bottom-((b[1]-lo)*scale).toFloat()
+            val yL=bottom-((b[2]-lo)*scale).toFloat()
+            val yO=bottom-((b[0]-lo)*scale).toFloat()
+            val yC=bottom-((b[3]-lo)*scale).toFloat()
+            val up=b[3]>=b[0]
+            paint.color=if(up) Color.rgb(40,210,130) else Color.rgb(245,75,85)
+            paint.strokeWidth=2f; canvas.drawLine(x,yH,x,yL,paint)
+            val bodyTop=min(yO,yC); val bodyBottom=max(yO,yC)
+            canvas.drawRect(x-step*0.28f,bodyTop,x+step*0.28f,max(bodyBottom,bodyTop+2f),paint)
         }
-        OutlinedButton(enabled = !busy, onClick = {
-            scope.launch {
-                busy = true
-                try { message = JSONObject(api("/demo/tick", "POST")).optJSONObject("tick")?.optString("message") ?: "Demo tick complete"; refresh() }
-                catch (e: Exception) { message = e.message ?: "Error" }
-                busy = false
-            }
-        }, modifier = Modifier.fillMaxWidth()) { Text("SIMULATE M1 TICK") }
-        Text("Catatan: tombol simulasi memakai candle sintetis untuk uji koneksi UI, bukan bukti strategi menguntungkan.")
     }
 }
