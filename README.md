@@ -76,3 +76,39 @@ Open the repository root in Android Studio, or use the GitHub Actions workflow t
 - MetaEditor compilation and broker-specific forward tests must still be completed. APK CI build must pass before distributing the APK.
 
 No broker login password is requested by this project.
+
+## Lifetime license sales (Midtrans)
+
+The store module supports one-time Lifetime licensing and one active Android device per license.
+
+### Required server environment
+
+- `PAWFX_PRICE_IDR`: product price in whole IDR (example: `150000`; confirm your actual selling price).
+- `MIDTRANS_IS_PRODUCTION=false` for Sandbox; set true only after merchant onboarding and testing.
+- `MIDTRANS_SERVER_KEY`: Midtrans Server Key, server-side only.
+- `MIDTRANS_SIGNATURE_SECRET`: Midtrans Signature Secret Key used to validate notifications.
+- `LICENSE_TOKEN_SECRET`: random secret of at least 32 characters, used to sign device access tokens and encrypt stored License Keys.
+- `PAWFX_FINISH_URL`: optional customer return URL.
+
+Configure Midtrans Payment Notification URL as `https://YOUR-HTTPS-DOMAIN/api/store/midtrans/notification`.
+
+### Purchase and activation
+
+1. Android calls `POST /api/store/checkout` with buyer email. The server creates a unique order and Snap checkout URL.
+2. Buyer pays on Midtrans hosted checkout.
+3. Midtrans calls `POST /api/store/midtrans/notification`. The server verifies the notification signature using Signature Secret Key and independently fetches transaction status from Midtrans before issuing a key.
+4. Android opens `GET /api/store/order/:orderId` to retrieve order status and License Key after payment. Keep the high-entropy order ID private.
+5. Buyer enters the License Key. Android calls `POST /api/license/activate` with the key and Android ID. First successful activation binds it to that one device.
+6. The server returns a device-scoped access token. The APK keeps it in memory for the current session; it does not receive the Midtrans Server Key or global Bridge API token.
+
+The Android screen includes Midtrans checkout, Order ID retrieval, and Lifetime activation. Automatic email delivery is not configured yet; buyers must retain their Order ID to recover their key.
+
+### Important before production
+
+- Replace the example price with your confirmed retail price.
+- Test Sandbox payments, duplicate notifications, failed payments, wrong signatures, and second-device activation.
+- Configure SMTP/email delivery or a customer portal before commercial launch.
+- The Bridge still has a legacy operator API token fallback for EA/administration endpoints. Do not distribute that token; production should separate EA credentials from customer app credentials.
+- Back up and restrict access to SQLite. License Keys are encrypted at rest using `LICENSE_TOKEN_SECRET`; losing this secret prevents decrypting keys for order retrieval.
+- Use a valid HTTPS certificate and firewall. Never place Midtrans Server Key or Signature Secret Key in the APK or Git repository.
+- Lifetime describes license expiry only; it does not promise perpetual hosting, updates, broker connectivity, or trading profits.
