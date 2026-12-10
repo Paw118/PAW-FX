@@ -14,7 +14,7 @@ module.exports = function installLicenseStore(app, db) {
     }
   };
 
-  db.exec(\`
+  db.exec(`
     CREATE TABLE IF NOT EXISTS store_orders (
       order_id TEXT PRIMARY KEY, email TEXT NOT NULL, amount INTEGER NOT NULL,
       status TEXT NOT NULL DEFAULT 'pending', snap_token TEXT, redirect_url TEXT,
@@ -33,7 +33,7 @@ module.exports = function installLicenseStore(app, db) {
       FOREIGN KEY(license_hash) REFERENCES licenses(license_hash)
     );
     CREATE INDEX IF NOT EXISTS idx_store_orders_status ON store_orders(status);
-  \`);
+  `);
 
   const sha = value => crypto.createHash("sha256").update(value).digest("hex");
   const timingEqual = (a,b) => {
@@ -62,9 +62,9 @@ module.exports = function installLicenseStore(app, db) {
   const authenticateLicenseToken = token => {
     const payload=verifyAccessToken(token);
     if(!payload || !payload.sub) return false;
-    const row=db.prepare(\`SELECT d.device_id FROM license_devices d
+    const row=db.prepare(`SELECT d.device_id FROM license_devices d
       JOIN licenses l ON l.license_hash=d.license_hash
-      WHERE d.device_id=? AND d.access_token_hash=? AND d.active=1 AND l.status='active'\`)
+      WHERE d.device_id=? AND d.access_token_hash=? AND d.active=1 AND l.status='active'`)
       .get(payload.sub,sha(token));
     if(row) db.prepare("UPDATE license_devices SET last_seen=? WHERE device_id=?").run(Math.floor(Date.now()/1000),row.device_id);
     return !!row;
@@ -175,9 +175,9 @@ module.exports = function installLicenseStore(app, db) {
       const bound=db.prepare("SELECT device_id FROM license_devices WHERE license_hash=? AND active=1").get(hash);
       if(bound && bound.device_id!==deviceId) return res.status(409).json({ok:false,error:"license already activated on another device"});
       const token=makeAccessToken(deviceId), t=Math.floor(Date.now()/1000);
-      db.prepare(\`INSERT INTO license_devices(device_id,license_hash,access_token_hash,activated_at,last_seen,active)
+      db.prepare(`INSERT INTO license_devices(device_id,license_hash,access_token_hash,activated_at,last_seen,active)
         VALUES(?,?,?,?,?,1) ON CONFLICT(device_id) DO UPDATE SET
-        license_hash=excluded.license_hash,access_token_hash=excluded.access_token_hash,last_seen=excluded.last_seen,active=1\`)
+        license_hash=excluded.license_hash,access_token_hash=excluded.access_token_hash,last_seen=excluded.last_seen,active=1`)
         .run(deviceId,hash,sha(token),t,t);
       res.json({ok:true,license:"lifetime",deviceLimit:1,accessToken:token});
     } catch(e) { res.status(503).json({ok:false,error:"license service unavailable"}); }
