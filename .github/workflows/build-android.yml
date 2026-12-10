@@ -3,7 +3,7 @@ name: Build PAW FX Android APK
 on:
   push:
     branches:
-      - paw-fx-v0.3
+      - paw-fx-v0.4-license
   workflow_dispatch:
 
 permissions:
@@ -28,13 +28,13 @@ jobs:
         with:
           gradle-version: "8.10.2"
       - name: Check bridge JavaScript syntax
-        run: node --check index.js
+        run: node --check index.js && node --check license.js
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: PAW_FX_Mobile_Scalper_v0.3_Debug_APK
+          name: PAW_FX_Mobile_Scalper_v0.4_Debug_APK
           path: build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 90
