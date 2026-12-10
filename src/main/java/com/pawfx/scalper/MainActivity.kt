@@ -218,7 +218,7 @@ fun PawFxScreen() {
                         Spacer(Modifier.height(4.dp))
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
                             OutlinedButton(onClick = { command("STOP") }, shape = RoundedCornerShape(18.dp),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, Muted)) { Text("×  REMOVE", color = Color.White, fontSize = 11.sp) }
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Muted)) { Text("■  STOP", color = Color.White, fontSize = 11.sp) }
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Button(
                                     onClick = { command("START") }, enabled = !busy && !locked,
