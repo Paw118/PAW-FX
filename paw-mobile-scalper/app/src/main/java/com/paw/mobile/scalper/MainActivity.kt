@@ -111,9 +111,7 @@ private fun PawApp(loadCsv: (Uri) -> List<Candle>) {
                 }
                 Spacer(Modifier.weight(1f))
                 listOf("M1", "M5", "M15", "H1").forEach { item ->
-                    if (item == timeframe || item == "M1") {
-                        FilterChip(selected = timeframe == item, onClick = { timeframe = item }, label = { Text(item) })
-                    }
+                    FilterChip(selected = timeframe == item, onClick = { timeframe = item }, label = { Text(item) })
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -219,7 +217,12 @@ private fun analyze(data: List<Candle>): Analysis? {
     val avgGain = gains.average(); val avgLoss = losses.average()
     val rsi = if (avgLoss == 0.0) 100.0 else 100 - 100 / (1 + avgGain / avgLoss)
     val e12 = ema(12); val e26 = ema(26); val macdSeries = closes.indices.map { e12[it] - e26[it] }
-    val signal = macdSeries.last()
+    val macdSignal = mutableListOf<Double>()
+    val kSignal = 2.0 / 10.0
+    macdSeries.forEachIndexed { i, value ->
+        macdSignal += if (i == 0) value else value * kSignal + macdSignal[i - 1] * (1 - kSignal)
+    }
+    val signal = macdSignal.last()
     val atrValues = data.indices.drop(1).takeLast(14).map { i ->
         max(data[i].high - data[i].low, max(abs(data[i].high - data[i - 1].close), abs(data[i].low - data[i - 1].close)))
     }
