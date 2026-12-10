@@ -12,7 +12,7 @@ app.use((req,res,next) => {
   res.setHeader("Cache-Control","no-store");
   next();
 });
-app.use(express.json({ limit:"32kb" }));
+app.use(express.json({ limit:"32kb", verify:(req,_res,buf)=>{ req.rawBody=Buffer.from(buf); } }));
 app.use(cors({ origin: process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(",").map(x=>x.trim()) : false }));
 
 const TOKEN = process.env.API_TOKEN || "";
@@ -56,6 +56,13 @@ CREATE INDEX IF NOT EXISTS idx_commands_pending ON commands(terminal_id,claimed,
 CREATE INDEX IF NOT EXISTS idx_events_terminal ON events(terminal_id,id);
 `);
 
+const { registerLicenseSystem } = require("./license");
+const licenseSystem = registerLicenseSystem(app, db, {
+  adminToken: process.env.ADMIN_TOKEN || "",
+  webhookSecret: process.env.PAYMENT_WEBHOOK_SECRET || "",
+  publicBaseUrl: process.env.PUBLIC_BASE_URL || ""
+});
+
 const now = () => Math.floor(Date.now()/1000);
 const utcDay = () => new Date().toISOString().slice(0,10);
 const validId = s => typeof s === "string" && /^[A-Za-z0-9_-]{3,40}$/.test(s);
@@ -63,7 +70,10 @@ function auth(req,res,next) {
   const header=req.get("authorization")||"";
   const supplied=header.startsWith("Bearer ")?header.slice(7):"";
   const a=Buffer.from(supplied), b=Buffer.from(TOKEN);
-  if(a.length!==b.length || !crypto.timingSafeEqual(a,b)) return res.status(401).json({ok:false,error:"unauthorized"});
+  const operatorOk=a.length===b.length && crypto.timingSafeEqual(a,b);
+  const deviceId=String(req.get("x-device-id")||"");
+  if(!operatorOk && !licenseSystem.validateAccessToken(supplied,deviceId))
+    return res.status(401).json({ok:false,error:"unauthorized or license inactive"});
   next();
 }
 const windows = new Map();
