@@ -85,7 +85,7 @@ void PollCommands() {
    if(!Http("GET",Url("/api/terminal/"+InpTerminalId+"/commands"),"",r)) return;
    if(StringFind(r,"\"riskLocked\":true")>=0) g_riskLocked=true;
    UpdateLocalRisk();
-   string cmds[]={"START","STOP","AUTO_ON","AUTO_OFF","CLOSE_ALL","EMERGENCY_STOP"};
+   string cmds[]={"START","STOP","AUTO_ON","AUTO_OFF","CLOSE_ALL","EMERGENCY_STOP","RESET_RISK"};
    for(int i=0;i<ArraySize(cmds);i++) {
       if(StringFind(r,"\"command\":\""+cmds[i]+"\"")>=0) {
          if(cmds[i]=="START" && !g_riskLocked) g_armed=true;
@@ -93,7 +93,7 @@ void PollCommands() {
          if(cmds[i]=="AUTO_ON" && !g_riskLocked) g_auto=true;
          if(cmds[i]=="AUTO_OFF") g_auto=false;
          if(cmds[i]=="CLOSE_ALL") CloseMagicPositions();
-         if(cmds[i]=="EMERGENCY_STOP") { g_armed=false; g_auto=false; CloseMagicPositions(); }
+         if(cmds[i]=="EMERGENCY_STOP") { g_armed=false; g_auto=false; CloseMagicPositions(); }\n         if(cmds[i]=="RESET_RISK") { g_riskLocked=false; g_dayStartEquity=AccountEquity(); g_peakEquity=AccountEquity(); g_dayKey=TimeYear(TimeCurrent())*1000+TimeDayOfYear(TimeCurrent()); }
       }
    }
    if(g_riskLocked) { g_armed=false; g_auto=false; }
