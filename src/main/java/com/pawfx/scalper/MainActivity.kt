@@ -1,6 +1,7 @@
 package com.pawfx.scalper
 
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -15,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
@@ -46,11 +48,12 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private fun apiCall(base: String, token: String, path: String, payload: JSONObject? = null): JSONObject {
+private fun apiCall(base: String, token: String, path: String, payload: JSONObject? = null, deviceId: String = ""): JSONObject {
     val builder = Request.Builder()
         .url(base.trimEnd('/') + path)
-        .header("Authorization", "Bearer $token")
         .header("Accept", "application/json")
+    if (token.isNotBlank()) builder.header("Authorization", "Bearer $token")
+    if (deviceId.isNotBlank()) builder.header("X-Device-ID", deviceId)
     if (payload != null) {
         builder.post(payload.toString().toRequestBody("application/json".toMediaType()))
     } else builder.get()
@@ -66,7 +69,10 @@ fun PawFxScreen() {
     var platform by remember { mutableStateOf("MT5") }
     var terminalId by remember { mutableStateOf("PAWFX-MT5-01") }
     var bridgeUrl by remember { mutableStateOf(BuildConfig.BRIDGE_BASE_URL) }
-    var token by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    val deviceId = remember { Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID) ?: "unknown-device" }
+    var licenseKey by remember { mutableStateOf("") }
+    var accessToken by remember { mutableStateOf(context.getSharedPreferences("pawfx", MODE_PRIVATE).getString("license_access_token", "") ?: "") }
     var message by remember { mutableStateOf("Masukkan token dan alamat bridge untuk menghubungkan terminal.") }
     var busy by remember { mutableStateOf(false) }
     var terminal by remember { mutableStateOf(JSONObject()) }
@@ -84,7 +90,7 @@ fun PawFxScreen() {
             message = withContext(Dispatchers.IO) {
                 try {
                     val body = JSONObject().put("terminalId", terminalId).put("command", name)
-                    val result = apiCall(bridgeUrl, token, "/api/command", body)
+                    val result = apiCall(bridgeUrl, accessToken, "/api/command", body, deviceId)
                     "Perintah $name masuk antrean (ID ${result.optInt("commandId")})."
                 } catch (e: Exception) { "Gagal: ${e.message}" }
             }
@@ -153,8 +159,32 @@ fun PawFxScreen() {
                 Column(Modifier.fillMaxWidth().padding(14.dp)) {
                     Text("CONNECTION", color = Neon, fontWeight = FontWeight.Bold)
                     OutlinedTextField(bridgeUrl, { bridgeUrl = it }, label = { Text("HTTPS Bridge URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(token, { token = it }, label = { Text("API Token") }, singleLine = true,
+                    OutlinedTextField(licenseKey, { licenseKey = it.trim() }, label = { Text("PAW FX License Key") }, singleLine = true,
                         visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                    Button(onClick = {
+                        if (licenseKey.isBlank() || !bridgeUrl.startsWith("https://")) {
+                            message = "Masukkan License Key dan HTTPS Bridge URL."
+                        } else {
+                            busy = true
+                            scope.launch {
+                                message = withContext(Dispatchers.IO) {
+                                    try {
+                                        val payload = JSONObject().put("licenseKey", licenseKey).put("deviceId", deviceId)
+                                        val result = apiCall(bridgeUrl, "", "/api/license/activate", payload, deviceId)
+                                        val issued = result.getString("accessToken")
+                                        context.getSharedPreferences("pawfx", MODE_PRIVATE).edit()
+                                            .putString("license_access_token", issued).apply()
+                                        accessToken = issued
+                                        "Lisensi aktif • Paket ${result.optString("plan")} • Terikat ke 1 HP."
+                                    } catch (e: Exception) { "Aktivasi gagal: ${e.message}" }
+                                }
+                                busy = false
+                            }
+                        }
+                    }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (accessToken.isBlank()) "AKTIFKAN LISENSI" else "LISENSI TERSAMBUNG")
+                    }
+                    if (accessToken.isNotBlank()) Text("Perangkat ini terdaftar untuk lisensi PAW FX.", color = Neon, fontSize = 11.sp)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("MT4", "MT5").forEach { p ->
                             Button(onClick = {
