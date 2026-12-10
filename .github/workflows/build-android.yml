@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - paw-fx-v0.3
+      - paw-fx-v0.3-login-fix
   workflow_dispatch:
 
 permissions:
