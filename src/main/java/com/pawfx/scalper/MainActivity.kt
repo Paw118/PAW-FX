@@ -209,6 +209,11 @@ fun PawFxScreen() {
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7B1717), contentColor = Color.White)) {
                 Text("EMERGENCY STOP • CLOSE EA POSITIONS", fontWeight = FontWeight.Bold)
             }
+            if (locked) {
+                OutlinedButton(onClick = { command("RESET_RISK") }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                    Text("RESET RISK LOCK • REVIEW ACCOUNT FIRST", color = Color(0xFFFFC46B))
+                }
+            }
             Spacer(Modifier.height(10.dp))
             Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp)) {
