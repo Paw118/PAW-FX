@@ -1,11 +1,12 @@
 {
   "name": "paw-fx-trading-bridge",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
-  "description": "PAW FX MT4/MT5 command and telemetry bridge starter",
-  "main": "src/index.js",
+  "description": "PAW FX MT4/MT5 command, telemetry and risk-protection bridge",
+  "main": "index.js",
   "scripts": {
-    "start": "node src/index.js"
+    "start": "node index.js",
+    "check": "node --check index.js"
   },
   "dependencies": {
     "better-sqlite3": "^11.8.1",
