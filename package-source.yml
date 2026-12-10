@@ -1,0 +1,43 @@
+name: Package PAW FX Source ZIP
+
+on:
+  push:
+    branches:
+      - paw-fx-v0.2
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package-source:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+
+      - name: Create source ZIP
+        run: |
+          zip -r PAW_FX_Mobile_Scalper_v0.2_Source.zip . \
+            -x ".git/*" \
+            -x "PAW_FX_Mobile_Scalper_v0.2_Source.zip"
+
+      - name: Commit ZIP into branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add PAW_FX_Mobile_Scalper_v0.2_Source.zip
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: update PAW FX v0.2 source ZIP"
+            git push
+          fi
+
+      - name: Upload ZIP to GitHub Actions
+        uses: actions/upload-artifact@v4
+        with:
+          name: PAW_FX_Mobile_Scalper_v0.2_Source
+          path: PAW_FX_Mobile_Scalper_v0.2_Source.zip
+          if-no-files-found: error
+          retention-days: 90
