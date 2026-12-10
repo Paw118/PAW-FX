@@ -21,8 +21,12 @@ input double InpTP_R = 1.5;
 input int    InpMaxSpreadPoints = 35;
 input bool   InpStartArmed = false;
 input bool   InpStartAuto = false;
+input double InpDailyLossLimitPct = 3.0;
+input double InpMaxDrawdownPct = 10.0;
 
-bool g_armed=false,g_auto=false;
+bool g_armed=false,g_auto=false,g_riskLocked=false;
+double g_dayStartEquity=0,g_peakEquity=0;
+int g_dayKey=0;
 datetime g_lastBar=0,g_lastPoll=0,g_lastHeartbeat=0;
 int hFast=INVALID_HANDLE,hSlow=INVALID_HANDLE,hRsi=INVALID_HANDLE,hAtr=INVALID_HANDLE;
 
@@ -54,13 +58,21 @@ bool HasOurPosition(){
 void CloseOurPositions(){
    for(int i=PositionsTotal()-1;i>=0;i--){ ulong t=PositionGetTicket(i); if(t>0 && PositionGetString(POSITION_SYMBOL)==_Symbol && PositionGetInteger(POSITION_MAGIC)==InpMagic) trade.PositionClose(t); }
 }
+void UpdateLocalRisk(){
+   double eq=AccountInfoDouble(ACCOUNT_EQUITY); MqlDateTime dt; TimeToStruct(TimeCurrent(),dt); int key=dt.year*1000+dt.day_of_year;
+   if(g_dayKey!=key){g_dayKey=key;g_dayStartEquity=eq;}
+   if(g_peakEquity<=0||eq>g_peakEquity)g_peakEquity=eq;
+   if(g_dayStartEquity>0&&(g_dayStartEquity-eq)/g_dayStartEquity*100.0>=InpDailyLossLimitPct)g_riskLocked=true;
+   if(g_peakEquity>0&&(g_peakEquity-eq)/g_peakEquity*100.0>=InpMaxDrawdownPct)g_riskLocked=true;
+   if(g_riskLocked){g_armed=false;g_auto=false;}
+}
 void Heartbeat(){
    string body=StringFormat("{\"terminalId\":\"%s\",\"platform\":\"MT5\",\"account\":\"%I64d\",\"status\":{\"symbol\":\"%s\",\"balance\":%.2f,\"equity\":%.2f,\"armed\":%s,\"auto\":%s}}",
-   InpTerminalId,AccountInfoInteger(ACCOUNT_LOGIN),_Symbol,AccountInfoDouble(ACCOUNT_BALANCE),AccountInfoDouble(ACCOUNT_EQUITY),g_armed?"true":"false",g_auto?"true":"false");
+   InpTerminalId,AccountInfoInteger(ACCOUNT_LOGIN),_Symbol,AccountInfoDouble(ACCOUNT_BALANCE),AccountInfoDouble(ACCOUNT_EQUITY),g_armed?"true":"false",g_auto?"true":"false",PositionsTotal());
    string r; Http("POST",InpBridgeUrl+"/api/terminal/heartbeat",body,r);
 }
 void PollCommands(){
-   string r; if(!Http("GET",InpBridgeUrl+"/api/terminal/"+InpTerminalId+"/commands","",r))return;
+   string r; if(!Http("GET",InpBridgeUrl+"/api/terminal/"+InpTerminalId+"/commands","",r))return;\n   if(StringFind(r,"\\\"riskLocked\\\":true")>=0)g_riskLocked=true;\n   UpdateLocalRisk();
    if(StringFind(r,"\"command\":\"START\"")>=0)g_armed=true;
    if(StringFind(r,"\"command\":\"STOP\"")>=0)g_armed=false;
    if(StringFind(r,"\"command\":\"AUTO_ON\"")>=0)g_auto=true;
@@ -68,7 +80,7 @@ void PollCommands(){
    if(StringFind(r,"\"command\":\"CLOSE_ALL\"")>=0)CloseOurPositions();
 }
 void CheckSignal(){
-   if(!g_armed||!g_auto||!TerminalInfoInteger(TERMINAL_TRADE_ALLOWED)||!MQLInfoInteger(MQL_TRADE_ALLOWED)||HasOurPosition())return;
+   UpdateLocalRisk();\n   if(g_riskLocked||!g_armed||!g_auto||!TerminalInfoInteger(TERMINAL_TRADE_ALLOWED)||!MQLInfoInteger(MQL_TRADE_ALLOWED)||HasOurPosition())return;
    MqlTick tick; if(!SymbolInfoTick(_Symbol,tick))return;
    if((tick.ask-tick.bid)/_Point>InpMaxSpreadPoints)return;
    datetime bt=iTime(_Symbol,_Period,0); if(bt==g_lastBar)return; g_lastBar=bt;
@@ -87,7 +99,7 @@ void CheckSignal(){
    if(!ok)Print("Trade failed: ",trade.ResultRetcodeDescription());
 }
 int OnInit(){
-   g_armed=InpStartArmed;g_auto=InpStartAuto;
+   g_armed=InpStartArmed;g_auto=InpStartAuto;g_dayStartEquity=AccountInfoDouble(ACCOUNT_EQUITY);g_peakEquity=g_dayStartEquity;MqlDateTime initDt;TimeToStruct(TimeCurrent(),initDt);g_dayKey=initDt.year*1000+initDt.day_of_year;
    hFast=iMA(_Symbol,_Period,InpFastEMA,0,MODE_EMA,PRICE_CLOSE);
    hSlow=iMA(_Symbol,_Period,InpSlowEMA,0,MODE_EMA,PRICE_CLOSE);
    hRsi=iRSI(_Symbol,_Period,InpRSIPeriod,PRICE_CLOSE);
@@ -96,5 +108,5 @@ int OnInit(){
    trade.SetExpertMagicNumber(InpMagic);EventSetTimer(5);Print("PAW FX MT5 Bridge initialized. Demo test first.");return INIT_SUCCEEDED;
 }
 void OnDeinit(const int reason){EventKillTimer();IndicatorRelease(hFast);IndicatorRelease(hSlow);IndicatorRelease(hRsi);IndicatorRelease(hAtr);}
-void OnTimer(){if(TimeCurrent()-g_lastPoll>=5){PollCommands();g_lastPoll=TimeCurrent();}if(TimeCurrent()-g_lastHeartbeat>=15){Heartbeat();g_lastHeartbeat=TimeCurrent();}}
+void OnTimer(){UpdateLocalRisk();if(TimeCurrent()-g_lastPoll>=5){PollCommands();g_lastPoll=TimeCurrent();}if(TimeCurrent()-g_lastHeartbeat>=15){Heartbeat();g_lastHeartbeat=TimeCurrent();}}
 void OnTick(){CheckSignal();}
