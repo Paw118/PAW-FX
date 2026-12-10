@@ -13,8 +13,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 class MainActivity : Activity() {
-    // Emulator URL only. For a real phone, replace with your secured VPS endpoint (wss://).
-    private val WS_URL = "ws://10.0.2.2:8000/ws"
+    private val WS_URL = "ws://10.0.2.2:8000/ws" // Emulator only; set a secure wss:// VPS URL for a real phone.
     private val client = OkHttpClient.Builder().pingInterval(20, TimeUnit.SECONDS).build()
     private var socket: WebSocket? = null
     private lateinit var status: TextView
@@ -40,9 +39,9 @@ class MainActivity : Activity() {
         signal = text("WAITING FOR SIGNAL", 19f, Color.LTGRAY); page.addView(signal)
         chart = CandleChart(this)
         page.addView(chart, LinearLayout.LayoutParams(-1, 0, 1f))
-        levels = text("ENTRY  —     SL  —     TP1  —     TP2  —     TP3  —", 12f)
+        levels = text("ENTRY —  SL —  TP1 —  TP2 —  TP3 —", 12f)
         page.addView(levels)
-        metrics = text("EMA 9/21/50/200  •  RSI —  MACD —  ADX —  ATR —", 12f, Color.LTGRAY)
+        metrics = text("EMA 9/21/50/200 • RSI — MACD — ADX — ATR —", 12f, Color.LTGRAY)
         page.addView(metrics)
         setContentView(page)
         connect()
@@ -62,6 +61,7 @@ class MainActivity : Activity() {
             }
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 runOnUiThread { status.text = "● DISCONNECTED"; status.setTextColor(Color.YELLOW) }
+            }
         })
     }
 
@@ -73,8 +73,8 @@ class MainActivity : Activity() {
         val sig = data.optString("signal", "WAIT")
         signal.text = "SIGNAL: $sig"
         signal.setTextColor(when(sig) { "BUY" -> Color.rgb(40,220,130); "SELL" -> Color.rgb(255,80,80); else -> Color.LTGRAY })
-        levels.text = "ENTRY ${fmt(data,"entry")}   SL ${fmt(data,"sl")}   TP1 ${fmt(data,"tp1")}   TP2 ${fmt(data,"tp2")}   TP3 ${fmt(data,"tp3")}"
-        metrics.text = "EMA 9 ${fmt(data,"ema9")}  21 ${fmt(data,"ema21")}  50 ${fmt(data,"ema50")}  200 ${fmt(data,"ema200")}\nRSI ${fmt(data,"rsi")}  MACD ${fmt(data,"macd")}  ADX ${fmt(data,"adx")}  ATR ${fmt(data,"atr")}"
+        levels.text = "ENTRY ${fmt(data,"entry")}  SL ${fmt(data,"sl")}  TP1 ${fmt(data,"tp1")}  TP2 ${fmt(data,"tp2")}  TP3 ${fmt(data,"tp3")}"
+        metrics.text = "EMA 9 ${fmt(data,"ema9")} 21 ${fmt(data,"ema21")} 50 ${fmt(data,"ema50")} 200 ${fmt(data,"ema200")}\nRSI ${fmt(data,"rsi")} MACD ${fmt(data,"macd")} ADX ${fmt(data,"adx")} ATR ${fmt(data,"atr")}"
         candles.clear()
         val arr: JSONArray = data.optJSONArray("bars") ?: JSONArray()
         for (i in 0 until arr.length()) {
@@ -83,8 +83,9 @@ class MainActivity : Activity() {
         }
         chart.setBars(candles.toList())
     }
+
     private fun fmt(o: JSONObject, key: String) =
-        if(o.optDouble(key,0.0)==0.0) "—" else String.format("%.2f",o.optDouble(key))
+        if (o.optDouble(key, 0.0) == 0.0) "—" else String.format("%.2f", o.optDouble(key))
 
     override fun onDestroy() {
         socket?.close(1000, "app closed")
@@ -117,8 +118,7 @@ class CandleChart(context: android.content.Context) : View(context) {
             val yL=bottom-((b[2]-lo)*scale).toFloat()
             val yO=bottom-((b[0]-lo)*scale).toFloat()
             val yC=bottom-((b[3]-lo)*scale).toFloat()
-            val up=b[3]>=b[0]
-            paint.color=if(up) Color.rgb(40,210,130) else Color.rgb(245,75,85)
+            paint.color=if(b[3]>=b[0]) Color.rgb(40,210,130) else Color.rgb(245,75,85)
             paint.strokeWidth=2f; canvas.drawLine(x,yH,x,yL,paint)
             val bodyTop=min(yO,yC); val bodyBottom=max(yO,yC)
             canvas.drawRect(x-step*0.28f,bodyTop,x+step*0.28f,max(bodyBottom,bodyTop+2f),paint)
