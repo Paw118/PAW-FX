@@ -4,17 +4,21 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
@@ -29,10 +33,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
-private val Bg = Color(0xFF070B0A)
-private val Panel = Color(0xFF111B17)
-private val Neon = Color(0xFF00E676)
-private val Cyan = Color(0xFF36D9FF)
+private val Bg = Color(0xFF0D1112)
+private val Panel = Color(0xFF10191A)
+private val Panel2 = Color(0xFF07110F)
+private val Neon = Color(0xFF1FD184)
+private val Purple = Color(0xFFB64CFF)
+private val Cyan = Color(0xFF22C7F2)
+private val Muted = Color(0xFF9AA6A8)
 private val client = OkHttpClient.Builder()
     .connectTimeout(5, TimeUnit.SECONDS)
     .readTimeout(8, TimeUnit.SECONDS)
@@ -51,9 +58,8 @@ private fun apiCall(base: String, token: String, path: String, payload: JSONObje
         .url(base.trimEnd('/') + path)
         .header("Authorization", "Bearer $token")
         .header("Accept", "application/json")
-    if (payload != null) {
-        builder.post(payload.toString().toRequestBody("application/json".toMediaType()))
-    } else builder.get()
+    if (payload != null) builder.post(payload.toString().toRequestBody("application/json".toMediaType()))
+    else builder.get()
     client.newCall(builder.build()).execute().use { response ->
         val body = response.body?.string().orEmpty()
         if (!response.isSuccessful) throw IllegalStateException("HTTP ${response.code}: ${body.take(180)}")
@@ -67,16 +73,19 @@ fun PawFxScreen() {
     var terminalId by remember { mutableStateOf("PAWFX-MT5-01") }
     var bridgeUrl by remember { mutableStateOf(BuildConfig.BRIDGE_BASE_URL) }
     var token by remember { mutableStateOf("") }
-    var message by remember { mutableStateOf("Masukkan token dan alamat bridge untuk menghubungkan terminal.") }
+    var message by remember { mutableStateOf("Masukkan HTTPS Bridge URL dan API Token untuk menghubungkan terminal.") }
     var busy by remember { mutableStateOf(false) }
     var terminal by remember { mutableStateOf(JSONObject()) }
     var risk by remember { mutableStateOf(JSONObject()) }
     var logs by remember { mutableStateOf(listOf<String>()) }
+    var tab by remember { mutableStateOf("Bot") }
+    var showSymbols by remember { mutableStateOf(false) }
+    var showLogs by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     fun command(name: String) {
-        if (token.isBlank() || bridgeUrl.startsWith("https://YOUR-")) {
-            message = "Isi Bridge URL dan API token terlebih dahulu."
+        if (!bridgeUrl.startsWith("https://") || token.isBlank()) {
+            message = "Gunakan HTTPS Bridge URL yang aktif dan isi API Token."
             return
         }
         busy = true
@@ -112,10 +121,11 @@ fun PawFxScreen() {
                     val eventArray = pair.second.optJSONArray("events") ?: JSONArray()
                     logs = (0 until minOf(eventArray.length(), 8)).mapNotNull { i ->
                         val item = eventArray.optJSONObject(i) ?: return@mapNotNull null
-                        "${item.optString("created_at")}  ${item.optJSONObject("event")?.toString()?.take(120) ?: "Event"}"
+                        "${item.optString("created_at")}  ${item.optJSONObject("event")?.toString()?.take(110) ?: "Event"}"
                     }
-                    message = if (selected.length() == 0) "Terminal belum mengirim heartbeat." else
-                        if (selected.optBoolean("online")) "Terminal online • data diperbarui" else "Terminal offline • heartbeat terlambat"
+                    message = if (selected.length() == 0) "Terminal belum mengirim heartbeat."
+                        else if (selected.optBoolean("online")) "Terminal online • data diperbarui"
+                        else "Terminal offline • heartbeat terlambat"
                 } catch (e: Exception) {
                     message = "Belum terhubung: ${e.message}"
                 }
@@ -127,103 +137,227 @@ fun PawFxScreen() {
     val status = terminal.optJSONObject("status") ?: JSONObject()
     val online = terminal.optBoolean("online")
     val locked = risk.optBoolean("locked") || status.optBoolean("riskLocked")
+
     MaterialTheme(colorScheme = darkColorScheme(
         background = Bg, surface = Panel, primary = Neon, secondary = Cyan,
         onBackground = Color.White, onSurface = Color.White
     )) {
         Column(
-            Modifier.fillMaxSize().background(Bg).verticalScroll(rememberScrollState()).padding(18.dp),
+            Modifier.fillMaxSize().background(Bg).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("PAW FX", color = Neon, fontSize = 25.sp, fontWeight = FontWeight.Black)
-                Text("MOBILE SCALPER v0.3", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(10.dp).background(Neon, CircleShape))
+                Spacer(Modifier.width(9.dp))
+                Text("PAW FX MOBILE SCALPER", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                Text("●  ◉  ▰", color = Muted, fontSize = 13.sp)
             }
-            Text("MT4 / MT5 LIVE CONTROL", color = Color.LightGray, letterSpacing = 2.sp, fontSize = 10.sp)
-            Spacer(Modifier.height(16.dp))
-            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("EMA 5/20  •  RSI 14  •  ATR 14", color = Cyan, fontSize = 12.sp)
-                    Text("0.5% RISK / TRADE", color = Neon, fontSize = 25.sp, fontWeight = FontWeight.Black)
-                    Text("SL 1.5 × ATR  •  TP 1.5R", color = Color.LightGray, fontSize = 11.sp)
-                }
-            }
-            Spacer(Modifier.height(14.dp))
-            Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
-                Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                    Text("CONNECTION", color = Neon, fontWeight = FontWeight.Bold)
-                    OutlinedTextField(bridgeUrl, { bridgeUrl = it }, label = { Text("HTTPS Bridge URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(token, { token = it }, label = { Text("API Token") }, singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("MT4", "MT5").forEach { p ->
-                            Button(onClick = {
-                                platform = p
-                                terminalId = if (p == "MT4") "PAWFX-MT4-01" else "PAWFX-MT5-01"
-                            }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(
-                                containerColor = if (platform == p) Neon else Color(0xFF26352E),
-                                contentColor = if (platform == p) Color.Black else Color.White
-                            )) { Text(p, fontWeight = FontWeight.Bold) }
+            Spacer(Modifier.height(12.dp))
+
+            // Hero artwork panel: vector-like robot badge built from native Compose shapes/text.
+            Box(
+                Modifier.fillMaxWidth().height(300.dp)
+                    .shadow(12.dp, RoundedCornerShape(24.dp), ambientColor = Neon)
+                    .border(1.5.dp, Neon, RoundedCornerShape(24.dp))
+                    .background(Panel2, RoundedCornerShape(24.dp)).padding(14.dp)
+            ) {
+                Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("✦  PAW FX  ✦", color = Neon, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Box(
+                        Modifier.size(150.dp).border(3.dp, Neon.copy(alpha = 0.8f), CircleShape)
+                            .background(Color(0xFF10241D), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("🐾", fontSize = 78.sp)
+                    }
+                    Text("PAW FX", color = Color.White, fontSize = 35.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+                    Text("MOBILE SCALPER v0.3", color = Neon, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("MT4 / MT5 LIVE CONTROL", color = Muted, fontSize = 12.sp, letterSpacing = 1.5.sp)
+                    Spacer(Modifier.weight(1f))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (online) "● ONLINE" else "● READY", color = if (online) Neon else Neon, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Spacer(Modifier.weight(1f))
+                        Surface(color = Color(0xFF111820), shape = RoundedCornerShape(30.dp)) {
+                            Text("powered by pawfxmobile", Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = Neon, fontSize = 10.sp)
                         }
                     }
-                    Text("Terminal ID: $terminalId", color = Color.LightGray, fontSize = 11.sp)
                 }
+                Text("✧        ✧       ✧", Modifier.align(Alignment.TopCenter).padding(top = 45.dp), color = Purple.copy(alpha = 0.75f))
             }
-            Spacer(Modifier.height(12.dp))
-            Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
-                Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("TERMINAL STATUS", color = Neon, fontWeight = FontWeight.Bold)
-                        Text(if (online) "ONLINE" else "OFFLINE", color = if (online) Neon else Color(0xFFFF7777), fontWeight = FontWeight.Bold)
+
+            Spacer(Modifier.height(14.dp))
+            if (tab == "Bot") {
+                Card(
+                    Modifier.fillMaxWidth().border(1.dp, Neon.copy(alpha = 0.8f), RoundedCornerShape(24.dp)),
+                    colors = CardDefaults.cardColors(containerColor = Panel),
+                    shape = RoundedCornerShape(24.dp)
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Row(Modifier.fillMaxWidth().background(Color(0xFF182326), RoundedCornerShape(30.dp)).padding(4.dp)) {
+                            listOf("MT4", "MT5").forEach { p ->
+                                Box(
+                                    Modifier.weight(1f).background(if (platform == p) Neon else Color.Transparent, RoundedCornerShape(28.dp))
+                                        .padding(vertical = 11.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(p, color = if (platform == p) Color(0xFF07110D) else Muted, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier.fillMaxWidth().wrapContentWidth())
+                                }
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            listOf("MT4", "MT5").forEach { p ->
+                                TextButton(onClick = {
+                                    platform = p
+                                    terminalId = if (p == "MT4") "PAWFX-MT4-01" else "PAWFX-MT5-01"
+                                }) { Text("Select $p", color = if (platform == p) Neon else Muted, fontSize = 10.sp) }
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
+                            OutlinedButton(onClick = { command("STOP") }, shape = RoundedCornerShape(18.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Muted)) { Text("×  REMOVE", color = Color.White, fontSize = 11.sp) }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Button(
+                                    onClick = { command("START") }, enabled = !busy && !locked,
+                                    modifier = Modifier.size(154.dp).shadow(14.dp, CircleShape, ambientColor = Purple)
+                                        .border(3.dp, Purple, CircleShape),
+                                    shape = CircleShape,
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF075B36), contentColor = Neon)
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text("▶", fontSize = 36.sp)
+                                        Text(if (busy) "WAIT" else "START", fontSize = 21.sp, fontWeight = FontWeight.Black)
+                                    }
+                                }
+                            }
+                            OutlinedButton(onClick = { showSymbols = true }, shape = RoundedCornerShape(18.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Muted)) { Text("☷  SYMBOLS", color = Color.White, fontSize = 11.sp) }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedButton(onClick = { showLogs = true }, shape = RoundedCornerShape(28.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Muted)) { Text("☷  LOGS", color = Color.White, fontWeight = FontWeight.Bold) }
+                        Text("Terminal ID: $terminalId", color = Muted, fontSize = 10.sp)
+                        Text(message, color = if (online) Neon else Muted, fontSize = 10.sp, textAlign = TextAlign.Center)
                     }
-                    Spacer(Modifier.height(8.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Metric("BALANCE", status.optDouble("balance", 0.0))
-                        Metric("EQUITY", status.optDouble("equity", 0.0))
-                        Metric("POSITIONS", status.optDouble("positions", 0.0))
+                }
+                Spacer(Modifier.height(12.dp))
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("PAW FX  •  YOUR TRADING ROBOT", color = Neon, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+                        Text("YOUR TRADING ROBOT. NOW ON ANDROID.", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        Spacer(Modifier.height(8.dp))
+                        Text("PAW FX Mobile Scalper memberi kendali atas robot trading MT4/MT5 dari Android. Hubungkan Bridge HTTPS untuk memantau terminal dan mengirim perintah.", color = Color.LightGray, fontSize = 12.sp)
+                        Spacer(Modifier.height(8.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Metric("BALANCE", status.optDouble("balance", 0.0))
+                            Metric("EQUITY", status.optDouble("equity", 0.0))
+                            Metric("POSITIONS", status.optDouble("positions", 0.0))
+                        }
+                        Text("EA: ${if (status.optBoolean("armed")) "ARMED" else "STOPPED"} • AUTO: ${if (status.optBoolean("auto")) "ON" else "OFF"}", color = Muted, fontSize = 11.sp)
+                        Text("Daily P/L: ${risk.optDouble("dailyPnlPct", 0.0)}% • Drawdown: ${risk.optDouble("drawdownPct", 0.0)}%", color = Muted, fontSize = 11.sp)
+                        Text("Limit harian: ${risk.optDouble("dailyLossLimitPct", 3.0)}% • Max DD: ${risk.optDouble("maxDrawdownPct", 10.0)}%", color = Muted, fontSize = 10.sp)
+                        if (locked) Text("RISK LOCKED: ${risk.optString("reason", "EA risk guard")}", color = Color(0xFFFF7777), fontWeight = FontWeight.Bold)
                     }
-                    Spacer(Modifier.height(8.dp))
-                    Text("EA: ${if (status.optBoolean("armed")) "ARMED" else "STOPPED"}  •  AUTO: ${if (status.optBoolean("auto")) "ON" else "OFF"}",
-                        color = Color.LightGray, fontSize = 12.sp)
-                    Text("Daily P/L: ${risk.optDouble("dailyPnlPct", 0.0)}%  •  Drawdown: ${risk.optDouble("drawdownPct", 0.0)}%",
-                        color = Color.LightGray, fontSize = 12.sp)
-                    Text("Limit harian: ${risk.optDouble("dailyLossLimitPct", 3.0)}%  •  Max DD: ${risk.optDouble("maxDrawdownPct", 10.0)}%",
-                        color = Color.Gray, fontSize = 10.sp)
-                    if (locked) Text("RISK LOCKED: ${risk.optString("reason", "EA risk guard")}", color = Color(0xFFFF7777), fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { command("AUTO_ON") }, enabled = !busy && !locked, modifier = Modifier.weight(1f)) { Text("AUTO ON", color = Neon) }
+                    OutlinedButton(onClick = { command("AUTO_OFF") }, enabled = !busy, modifier = Modifier.weight(1f)) { Text("AUTO OFF", color = Muted) }
+                    OutlinedButton(onClick = { command("EMERGENCY_STOP") }, enabled = !busy, modifier = Modifier.weight(1f)) { Text("E-STOP", color = Color(0xFFFF6666)) }
+                }
+                OutlinedButton(onClick = { command("CLOSE_ALL") }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                    Text("CLOSE EA POSITIONS", color = Color(0xFFFFC46B))
+                }
+            } else if (tab == "Dashboard") {
+                StatusPanel(online, status, risk, locked)
+                Spacer(Modifier.height(12.dp))
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Panel)) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("CONNECTION", color = Neon, fontWeight = FontWeight.Bold)
+                        OutlinedTextField(bridgeUrl, { bridgeUrl = it }, label = { Text("HTTPS Bridge URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(token, { token = it }, label = { Text("API Token") }, singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                        Text("Isi URL HTTPS dan token yang sama dengan konfigurasi Bridge. Jangan bagikan token.", color = Muted, fontSize = 10.sp)
+                    }
+                }
+            } else if (tab == "History") {
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Panel)) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("TRADE HISTORY / SYSTEM LOG", color = Neon, fontWeight = FontWeight.Bold)
+                        Text(message, color = Muted, fontSize = 11.sp)
+                        logs.forEach { Text(it, color = Color.LightGray, fontSize = 10.sp) }
+                    }
+                }
+            } else {
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Panel)) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("SETTINGS", color = Neon, fontWeight = FontWeight.Bold)
+                        OutlinedTextField(bridgeUrl, { bridgeUrl = it }, label = { Text("HTTPS Bridge URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(token, { token = it }, label = { Text("API Token") }, singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                        Text("Terminal ID: $terminalId", color = Muted, fontSize = 11.sp)
+                        Text("Security: token disimpan hanya pada sesi aplikasi ini. Jangan gunakan HTTP untuk koneksi trading.", color = Muted, fontSize = 10.sp)
+                    }
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            Button(onClick = { command("START") }, enabled = !busy && !locked, modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF174A31), contentColor = Neon)) {
-                Text("START EA", fontWeight = FontWeight.Bold)
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { command("STOP") }, enabled = !busy, modifier = Modifier.weight(1f)) { Text("STOP") }
-                OutlinedButton(onClick = { command("AUTO_ON") }, enabled = !busy && !locked, modifier = Modifier.weight(1f)) { Text("AUTO ON") }
-                OutlinedButton(onClick = { command("AUTO_OFF") }, enabled = !busy, modifier = Modifier.weight(1f)) { Text("AUTO OFF") }
-            }
-            OutlinedButton(onClick = { command("CLOSE_ALL") }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                Text("CLOSE EA POSITIONS", color = Color(0xFFFFC46B))
-            }
-            Button(onClick = { command("EMERGENCY_STOP") }, enabled = !busy, modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7B1717), contentColor = Color.White)) {
-                Text("EMERGENCY STOP • CLOSE EA POSITIONS", fontWeight = FontWeight.Bold)
-            }
-            if (locked) {
-                OutlinedButton(onClick = { command("RESET_RISK") }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                    Text("RESET RISK LOCK • REVIEW ACCOUNT FIRST", color = Color(0xFFFFC46B))
+
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth().background(Color(0xFF101719), RoundedCornerShape(18.dp)).padding(vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly) {
+                listOf("Dashboard", "Bot", "History", "Settings").forEach { item ->
+                    TextButton(onClick = { tab = item }) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(when(item) { "Dashboard" -> "▦"; "Bot" -> "♟"; "History" -> "◷"; else -> "⚙" },
+                                color = if (tab == item) Neon else Muted, fontSize = 21.sp)
+                            Text(item, color = if (tab == item) Neon else Muted, fontSize = 10.sp, fontWeight = if (tab == item) FontWeight.Bold else FontWeight.Normal)
+                        }
+                    }
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
-                Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                    Text("SYSTEM LOG", color = Neon, fontWeight = FontWeight.Bold)
-                    Text(message, color = Color.LightGray, fontSize = 11.sp)
-                    logs.forEach { Text(it, color = Color.Gray, fontSize = 9.sp, maxLines = 2) }
-                }
+            Spacer(Modifier.height(8.dp))
+            Text("Demo testing required • Do not embed permanent shared tokens in APK", color = Muted, fontSize = 9.sp)
+        }
+
+        if (showSymbols) {
+            AlertDialog(onDismissRequest = { showSymbols = false },
+                title = { Text("SYMBOLS", color = Neon) },
+                text = { Text("Pemilihan simbol dilakukan pada chart/terminal MT4 atau MT5. Bridge v0.3 saat ini belum menyediakan API untuk mengganti simbol dari aplikasi.", color = Color.White) },
+                confirmButton = { TextButton(onClick = { showSymbols = false }) { Text("OK", color = Neon) } },
+                containerColor = Panel)
+        }
+        if (showLogs) {
+            AlertDialog(onDismissRequest = { showLogs = false },
+                title = { Text("SYSTEM LOGS", color = Neon) },
+                text = { Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                    Text(message, color = Muted, fontSize = 11.sp)
+                    logs.forEach { Text(it, color = Color.White, fontSize = 10.sp) }
+                } },
+                confirmButton = { TextButton(onClick = { showLogs = false }) { Text("CLOSE", color = Neon) } },
+                containerColor = Panel)
+        }
+    }
+}
+
+@Composable
+private fun StatusPanel(online: Boolean, status: JSONObject, risk: JSONObject, locked: Boolean) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.padding(16.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("TERMINAL STATUS", color = Neon, fontWeight = FontWeight.Bold)
+                Text(if (online) "ONLINE" else "OFFLINE", color = if (online) Neon else Color(0xFFFF6666), fontWeight = FontWeight.Bold)
             }
-            Spacer(Modifier.height(16.dp))
-            Text("Demo testing required • Do not embed permanent shared tokens in APK", color = Color.Gray, fontSize = 9.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Metric("BALANCE", status.optDouble("balance", 0.0))
+                Metric("EQUITY", status.optDouble("equity", 0.0))
+                Metric("POSITIONS", status.optDouble("positions", 0.0))
+            }
+            Text("EA: ${if (status.optBoolean("armed")) "ARMED" else "STOPPED"} • AUTO: ${if (status.optBoolean("auto")) "ON" else "OFF"}", color = Muted, fontSize = 11.sp)
+            Text("Daily P/L: ${risk.optDouble("dailyPnlPct", 0.0)}% • Drawdown: ${risk.optDouble("drawdownPct", 0.0)}%", color = Muted, fontSize = 11.sp)
+            Text("Limit harian: ${risk.optDouble("dailyLossLimitPct", 3.0)}% • Max DD: ${risk.optDouble("maxDrawdownPct", 10.0)}%", color = Muted, fontSize = 10.sp)
+            if (locked) Text("RISK LOCKED", color = Color(0xFFFF6666), fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -231,7 +365,7 @@ fun PawFxScreen() {
 @Composable
 private fun Metric(label: String, value: Double) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, color = Color.Gray, fontSize = 9.sp)
+        Text(label, color = Muted, fontSize = 9.sp)
         Text(if (label == "POSITIONS") value.toInt().toString() else String.format("%.2f", value),
             color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
     }
