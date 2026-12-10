@@ -63,7 +63,7 @@ function auth(req,res,next) {
   const header=req.get("authorization")||"";
   const supplied=header.startsWith("Bearer ")?header.slice(7):"";
   const a=Buffer.from(supplied), b=Buffer.from(TOKEN);
-  if(a.length!==b.length || !crypto.timingSafeEqual(a,b)) return res.status(401).json({ok:false,error:"unauthorized"});
+  if((a.length!==b.length || !crypto.timingSafeEqual(a,b)) && !authenticateLicenseToken(supplied)) return res.status(401).json({ok:false,error:"unauthorized"});
   next();
 }
 const windows = new Map();
@@ -114,6 +114,8 @@ function riskView(r,equity) {
 }
 
 app.get("/health",(_req,res)=>res.json({ok:true,service:"PAW FX Trading Bridge",time:now(),version:"0.3.0"}));
+const authenticateLicenseToken = require("./license-store")(app, db);
+
 app.use("/api",rateLimit(180,60000),auth);
 
 app.post("/api/terminal/heartbeat",(req,res)=>{
