@@ -40,6 +40,9 @@ module.exports = function installLicenseStore(app, db) {
     const x=Buffer.from(a||""), y=Buffer.from(b||"");
     return x.length===y.length && crypto.timingSafeEqual(x,y);
   };
+  const encryptionKey = crypto.createHash("sha256").update(tokenSecret).digest();
+  const encryptKey = value => { const iv=crypto.randomBytes(12), cipher=crypto.createCipheriv("aes-256-gcm",encryptionKey,iv); const data=Buffer.concat([cipher.update(value,"utf8"),cipher.final()]); return [iv.toString("base64url"),cipher.getAuthTag().toString("base64url"),data.toString("base64url")].join("."); };
+  const decryptKey = value => { const [iv,tag,data]=value.split("."); const decipher=crypto.createDecipheriv("aes-256-gcm",encryptionKey,Buffer.from(iv,"base64url")); decipher.setAuthTag(Buffer.from(tag,"base64url")); return Buffer.concat([decipher.update(Buffer.from(data,"base64url")),decipher.final()]).toString("utf8"); };
   const makeLicense = () => {
     const raw=crypto.randomBytes(20).toString("hex").toUpperCase();
     return "PAWFX-" + raw.match(/.{1,5}/g).join("-");
@@ -137,7 +140,7 @@ module.exports = function installLicenseStore(app, db) {
           db.prepare("INSERT OR IGNORE INTO licenses(license_hash,order_id,created_at) VALUES(?,?,?)").run(hash,orderId,t);
           db.prepare("INSERT OR REPLACE INTO store_orders(order_id,email,amount,status,snap_token,redirect_url,license_hash,license_delivered,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)")
             .run(orderId,row.email,row.amount,"paid",row.snap_token,row.redirect_url,hash,0,row.created_at,t);
-          db.prepare("INSERT OR IGNORE INTO license_key_delivery(order_id,license_key) VALUES(?,?)").run(orderId,key);
+          db.prepare("INSERT OR IGNORE INTO license_key_delivery(order_id,license_key) VALUES(?,?)").run(orderId,encryptKey(key));
         }
       } else if(failed) {
         db.prepare("UPDATE store_orders SET status=?,updated_at=? WHERE order_id=? AND status!='paid'")
@@ -155,7 +158,7 @@ module.exports = function installLicenseStore(app, db) {
     if(!row) return res.status(404).json({ok:false,error:"order not found"});
     const key=db.prepare("SELECT license_key FROM license_key_delivery WHERE order_id=?").get(id);
     res.json({ok:true,orderId:row.order_id,status:row.status,amount:row.amount,
-      redirectUrl:row.redirect_url,licenseKey:key?.license_key||null});
+      redirectUrl:row.redirect_url,licenseKey:key?.license_key?decryptKey(key.license_key):null});
   });
 
   app.post("/api/license/activate", (req,res) => {
