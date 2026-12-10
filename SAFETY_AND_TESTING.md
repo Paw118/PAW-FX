@@ -1,22 +1,32 @@
-# Safety and validation checklist
+# PAW FX v0.3 Safety and Validation Checklist
 
-## Before connecting to a real account
+## Before any live-account consideration
 
-- [ ] Run the Node bridge behind HTTPS only.
-- [ ] Replace the shared-token starter with per-user/per-terminal credentials.
-- [ ] Restrict bridge access with firewall rules and rate limits.
-- [ ] Confirm Android login/session handling; never publish a permanent API token in the APK.
-- [ ] Compile both EAs in the correct MetaEditor version.
-- [ ] Add the exact bridge HTTPS origin to MT4/MT5 WebRequest allow-list.
-- [ ] Confirm terminal ID is unique for each running terminal.
-- [ ] Verify broker symbol contract size, tick value, tick size, lot step, minimum lot, stop level, and execution rules.
-- [ ] Verify the 0.5% risk estimate manually on every symbol and account currency.
-- [ ] Test disconnections, duplicate commands, rejected orders, requotes, market closed, and insufficient margin.
-- [ ] Forward-test on demo for an extended period.
-- [ ] Add a daily loss limit, max drawdown circuit breaker, trading-hours filter, and news filter before considering live deployment.
+- [ ] Deploy the bridge behind HTTPS only; restrict network access with firewall rules.
+- [ ] Replace the shared bearer-token starter with user login, per-terminal credentials, short-lived scoped Android tokens, rotation, and separate permissions.
+- [ ] Store the server token only in the server environment; never compile it into a public APK.
+- [ ] Protect and back up the SQLite database.
+- [ ] Compile both EAs in the correct MT4/MT5 MetaEditor versions; compilation has not yet been verified by this repository workflow.
+- [ ] Add the exact HTTPS bridge origin to each terminal WebRequest allow-list.
+- [ ] Verify terminal IDs are unique and match the Android selector.
+- [ ] Confirm broker symbol contract size, tick value, tick size, lot step, minimum lot, stop level, execution mode, and account currency.
+- [ ] Independently verify the 0.5% lot-size calculation for every broker/instrument.
+- [ ] Confirm server DAILY_LOSS_LIMIT_PCT and MAX_DRAWDOWN_PCT settings; defaults are 3% and 10%.
+- [ ] Test server and EA risk locks using simulated/demo losses. Verify START and AUTO_ON are rejected while server-locked.
+- [ ] Test RESET_RISK only after reviewing account history and current equity; it deliberately resets the risk baselines.
+- [ ] Test EMERGENCY_STOP, including market closed, disconnected terminal, broker rejection, and multiple charts/symbols.
+- [ ] Test command queue behavior during lost network, duplicate requests, and terminal restarts.
+- [ ] Forward-test for an extended period on a demo account.
 
-## Important
+## Risk protection behavior
 
-The EA's `STOP` command prevents new entries; it does not close existing positions.
-`CLOSE_ALL` is a separate destructive command and is limited to the EA magic number and current chart symbol.
-The EA's lot formula is an estimate based on broker-provided tick values. It may be inaccurate for some CFDs, metals, indices, crypto, and cross-currency instruments. Validate with the broker and use minimum volume until verified.
+- The bridge records daily starting equity and a persistent high-water equity per terminal ID.
+- The default daily loss lock is 3%; the default high-water drawdown lock is 10%.
+- The EA also checks daily loss and drawdown locally. Its daily baseline rolls at the broker terminal's day boundary; its local high-water peak is initialized on EA start.
+- A risk lock is latched until RESET_RISK is deliberately sent from the app. Reset establishes new server and EA equity baselines.
+- Server and local checks use equity, including floating P/L. Broker execution, slippage, and gaps can still exceed configured thresholds.
+- STOP only disarms new entries. EMERGENCY_STOP also attempts to close positions matching the EA magic number on the current chart symbol; it is best-effort, not guaranteed.
+
+## Known limitations
+
+The command queue currently marks commands as claimed when delivered; a dropped response can therefore lose a command. Do not rely on the app/bridge as the only emergency control. Keep the broker terminal accessible and protective SL/TP attached. The EA lot calculation depends on broker tick values and is not universally reliable across metals, indices, CFDs, crypto, and cross-currency pairs. No automated trading system guarantees profit.
