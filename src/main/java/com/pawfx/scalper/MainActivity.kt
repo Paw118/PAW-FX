@@ -80,6 +80,7 @@ fun PawFxScreen() {
     var token by remember { mutableStateOf("") }
     var licenseKey by remember { mutableStateOf("") }
     var buyerEmail by remember { mutableStateOf("") }
+    var orderId by remember { mutableStateOf("") }
     val context = LocalContext.current
     var showToken by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("Masukkan HTTPS Bridge URL dan API Token untuk menghubungkan terminal.") }
@@ -331,6 +332,24 @@ fun PawFxScreen() {
                             }
                         }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("BELI LIFETIME • MIDTRANS") }
                         Text(if (token.isNotBlank()) "Lisensi aktif • akses hanya untuk perangkat ini" else "Beli sekali, aktif permanen pada satu HP.", color = Muted, fontSize = 10.sp)
+                        OutlinedTextField(orderId, { orderId = it }, label = { Text("ORDER ID PEMBAYARAN") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedButton(onClick = {
+                            if (orderId.isBlank()) message = "Masukkan Order ID dari transaksi Midtrans."
+                            else {
+                                busy = true
+                                scope.launch {
+                                    message = withContext(Dispatchers.IO) {
+                                        try {
+                                            val result = apiCall(bridgeUrl, "", "/api/store/order/$orderId")
+                                            val key = result.optString("licenseKey", "")
+                                            if (key.isBlank()) "Pembayaran belum terverifikasi. Coba lagi setelah status settlement."
+                                            else { licenseKey = key; "License Key berhasil diambil. Aktifkan lisensi pada perangkat ini." }
+                                        } catch (e: Exception) { "Gagal mengambil lisensi: " + e.message }
+                                    }
+                                    busy = false
+                                }
+                            }
+                        }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("AMBIL LICENSE KEY") }
                     }
                 }
             } else if (tab == "History") {
@@ -346,12 +365,9 @@ fun PawFxScreen() {
                     Column(Modifier.padding(16.dp)) {
                         Text("SETTINGS", color = Neon, fontWeight = FontWeight.Bold)
                         OutlinedTextField(bridgeUrl, { bridgeUrl = it }, label = { Text("HTTPS Bridge URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(token, { token = it }, label = { Text("API TOKEN") }, singleLine = true,
-                            visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
-                            trailingIcon = { TextButton(onClick = { showToken = !showToken }) { Text(if (showToken) "HIDE" else "SHOW") } },
-                            modifier = Modifier.fillMaxWidth())
+                        Text("Akses API diberikan otomatis setelah License Key berhasil diaktifkan.", color = Muted, fontSize = 11.sp)
                         Text("Terminal ID: $terminalId", color = Muted, fontSize = 11.sp)
-                        Text("Security: token disimpan hanya pada sesi aplikasi ini. Jangan gunakan HTTP untuk koneksi trading.", color = Muted, fontSize = 10.sp)
+                        Text("Keamanan: token akses tidak ditampilkan dan hanya disimpan sementara di memori aplikasi.", color = Muted, fontSize = 10.sp)
                     }
                 }
             }
