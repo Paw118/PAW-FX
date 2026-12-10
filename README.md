@@ -22,7 +22,7 @@ PAW FX is a starter integration for an Android control dashboard, Node.js bridge
 
 The strategy is rule-based, not machine learning, and does not guarantee profit.
 
-## v0.3 features
+## v0.4 license work (in progress)\n\n- Added server-side license issuance from a signed payment-success webhook.\n- Added trial, monthly, quarterly, yearly, and lifetime plans.\n- Added one-Android-device activation, per-installation app access tokens, and terminal scoping by license ID.\n- Added private admin endpoints to list, revoke, and reset device binding.\n- See [LICENSE_SYSTEM.md](LICENSE_SYSTEM.md) for server setup and the payment webhook contract.\n- Important: a real payment provider checkout/fulfillment adapter and Android activation-screen integration are still required before selling this as a finished licensed APK.\n\n## v0.3 features
 
 - Server-side daily loss and maximum drawdown circuit breakers.
 - EA-side daily loss and drawdown guards as an additional local check.
