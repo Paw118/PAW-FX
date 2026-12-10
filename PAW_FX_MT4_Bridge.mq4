@@ -19,8 +19,12 @@ input int    InpMaxSpreadPoints = 35;
 input int    InpSlippage = 5;
 input bool   InpStartArmed = false;
 input bool   InpStartAuto = false;
+input double InpDailyLossLimitPct = 3.0;
+input double InpMaxDrawdownPct = 10.0;
 
-bool g_armed=false, g_auto=false;
+bool g_armed=false, g_auto=false, g_riskLocked=false;
+double g_dayStartEquity=0, g_peakEquity=0;
+int g_dayKey=0;
 datetime g_lastBar=0, g_lastPoll=0, g_lastHeartbeat=0;
 
 string Url(string path) { return InpBridgeUrl + path; }
@@ -39,23 +43,31 @@ bool Http(string method,string url,string body,string &response) {
 }
 string JEsc(string s) { StringReplace(s,"\\","\\\\"); StringReplace(s,"\"","\\\""); return s; }
 
+void UpdateLocalRisk() {
+   double eq=AccountEquity(); int key=TimeYear(TimeCurrent())*1000+TimeDayOfYear(TimeCurrent());
+   if(g_dayKey!=key) { g_dayKey=key; g_dayStartEquity=eq; }
+   if(g_peakEquity<=0 || eq>g_peakEquity) g_peakEquity=eq;
+   if(g_dayStartEquity>0 && (g_dayStartEquity-eq)/g_dayStartEquity*100.0>=InpDailyLossLimitPct) g_riskLocked=true;
+   if(g_peakEquity>0 && (g_peakEquity-eq)/g_peakEquity*100.0>=InpMaxDrawdownPct) g_riskLocked=true;
+   if(g_riskLocked) { g_armed=false; g_auto=false; }
+}
 void Heartbeat() {
    string body=StringFormat("{\"terminalId\":\"%s\",\"platform\":\"MT4\",\"account\":\"%d\",\"status\":{\"symbol\":\"%s\",\"balance\":%.2f,\"equity\":%.2f,\"armed\":%s,\"auto\":%s}}",
-      InpTerminalId,AccountNumber(),Symbol(),AccountBalance(),AccountEquity(),g_armed?"true":"false",g_auto?"true":"false");
+      InpTerminalId,AccountNumber(),Symbol(),AccountBalance(),AccountEquity(),g_armed?"true":"false",g_auto?"true":"false",CountOpen());
    string r; Http("POST",Url("/api/terminal/heartbeat"),body,r);
 }
 void PollCommands() {
    string r;
-   if(!Http("GET",Url("/api/terminal/"+InpTerminalId+"/commands"),"",r)) return;
+   if(!Http("GET",Url("/api/terminal/"+InpTerminalId+"/commands"),"",r)) return;\n   if(StringFind(r,"\\\"riskLocked\\\":true")>=0) g_riskLocked=true;\n   UpdateLocalRisk();
    // Minimal JSON command extraction; command names are fixed server-side.
-   string cmds[]={"START","STOP","AUTO_ON","AUTO_OFF","CLOSE_ALL"};
+   string cmds[]={"START","STOP","AUTO_ON","AUTO_OFF","CLOSE_ALL","EMERGENCY_STOP"};
    for(int i=0;i<ArraySize(cmds);i++) {
       if(StringFind(r,"\"command\":\""+cmds[i]+"\"")>=0) {
-         if(cmds[i]=="START") g_armed=true;
+         if(cmds[i]=="START" && !g_riskLocked) g_armed=true;
          if(cmds[i]=="STOP") g_armed=false;
-         if(cmds[i]=="AUTO_ON") g_auto=true;
+         if(cmds[i]=="AUTO_ON" && !g_riskLocked) g_auto=true;
          if(cmds[i]=="AUTO_OFF") g_auto=false;
-         if(cmds[i]=="CLOSE_ALL") CloseMagicPositions();
+         if(cmds[i]=="CLOSE_ALL") CloseMagicPositions();\n         if(cmds[i]=="EMERGENCY_STOP") { g_armed=false; g_auto=false; CloseMagicPositions(); }
       }
    }
 }
@@ -89,7 +101,7 @@ void CloseMagicPositions() {
       }
 }
 void CheckSignal() {
-   if(!g_armed || !g_auto || !IsTradeAllowed() || CountOpen()>0) return;
+   UpdateLocalRisk();\n   if(g_riskLocked || !g_armed || !g_auto || !IsTradeAllowed() || CountOpen()>0) return;
    if((Ask-Bid)/Point>InpMaxSpreadPoints) return;
    datetime bar=iTime(Symbol(),Period(),0); if(bar==g_lastBar) return; g_lastBar=bar;
    double f1=iMA(NULL,0,InpFastEMA,0,MODE_EMA,PRICE_CLOSE,1);
@@ -109,7 +121,7 @@ void CheckSignal() {
    if(sell){ sl=NormalizeDouble(Bid+slDist,Digits); tp=NormalizeDouble(Bid-tpDist,Digits); ticket=OrderSend(Symbol(),OP_SELL,lots,Bid,InpSlippage,sl,tp,"PAW FX AI Scalping",InpMagic,0,clrTomato); }
    if(ticket<0) Print("OrderSend failed ",GetLastError());
 }
-int OnInit() { g_armed=InpStartArmed; g_auto=InpStartAuto; EventSetTimer(5); Print("PAW FX MT4 Bridge initialized. Demo test first."); return INIT_SUCCEEDED; }
+int OnInit() { g_armed=InpStartArmed; g_auto=InpStartAuto; g_dayStartEquity=AccountEquity(); g_peakEquity=AccountEquity(); g_dayKey=TimeYear(TimeCurrent())*1000+TimeDayOfYear(TimeCurrent()); EventSetTimer(5); Print("PAW FX MT4 Bridge initialized. Demo test first."); return INIT_SUCCEEDED; }
 void OnDeinit(const int reason) { EventKillTimer(); }
 void OnTimer() {
    if(TimeCurrent()-g_lastPoll>=5) { PollCommands(); g_lastPoll=TimeCurrent(); }
