@@ -3,8 +3,6 @@
 #property description "PAW FX MT5 Bridge - EMA/RSI/ATR with risk protection"
 
 #include <Trade/Trade.mqh>
-CTrade trade;
-
 input string InpBridgeUrl = "https://YOUR-BRIDGE-HOST";
 input string InpApiToken = "CHANGE_THIS_TOKEN";
 input string InpTerminalId = "PAWFX-MT5-01";
@@ -117,6 +115,13 @@ void PollCommands(){
    if(StringFind(r,"\"command\":\"AUTO_OFF\"")>=0) g_auto=false;
    if(StringFind(r,"\"command\":\"CLOSE_ALL\"")>=0) CloseOurPositions();
    if(StringFind(r,"\"command\":\"EMERGENCY_STOP\"")>=0){g_armed=false;g_auto=false;CloseOurPositions();}
+   if(StringFind(r,"\"command\":\"RESET_RISK\"")>=0){
+      g_riskLocked=false;
+      g_dayStartEquity=AccountInfoDouble(ACCOUNT_EQUITY);
+      g_peakEquity=g_dayStartEquity;
+      MqlDateTime resetDt; TimeToStruct(TimeCurrent(),resetDt);
+      g_dayKey=resetDt.year*1000+resetDt.day_of_year;
+   }
    if(g_riskLocked){g_armed=false;g_auto=false;}
 }
 void CheckSignal(){
