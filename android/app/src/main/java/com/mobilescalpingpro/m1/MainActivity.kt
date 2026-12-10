@@ -33,7 +33,7 @@ class MainActivity : Activity() {
         fun text(value: String, size: Float, color: Int = Color.WHITE) =
             TextView(this).apply { text=value; textSize=size; setTextColor(color); setPadding(4,8,4,8) }
 
-        page.addView(text("MOBILE SCALPING PRO M1", 21f))
+        page.addView(text("PAW FX", 24f, Color.rgb(40, 230, 150)))
         page.addView(text("XAUUSD  •  GOLD  •  M1  •  SIGNAL MONITOR", 13f, Color.LTGRAY))
         status = text("● DISCONNECTED", 13f, Color.YELLOW); page.addView(status)
         signal = text("WAITING FOR SIGNAL", 19f, Color.LTGRAY); page.addView(signal)
