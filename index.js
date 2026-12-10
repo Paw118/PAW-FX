@@ -125,12 +125,7 @@ app.post("/api/terminal/heartbeat",(req,res)=>{
     ON CONFLICT(terminal_id) DO UPDATE SET platform=excluded.platform,account=excluded.account,
     status_json=excluded.status_json,last_seen=excluded.last_seen`)
     .run(terminalId,platform,String(account||"").slice(0,80),JSON.stringify(safeStatus),now());
-  let risk=updateRisk(terminalId,equity);
-  if(safeStatus.riskLocked===true && !risk.risk_locked) {
-    db.prepare("UPDATE risk_state SET risk_locked=1,lock_reason='EA_LOCAL_RISK_GUARD',updated_at=? WHERE terminal_id=?")
-      .run(now(),terminalId);
-    risk=getRisk(terminalId);
-  }
+  const risk=updateRisk(terminalId,equity);
   res.json({ok:true,serverTime:now(),risk:riskView(risk,equity)});
 });
 
