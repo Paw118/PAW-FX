@@ -1,6 +1,9 @@
 package com.pawfx.scalper
 
 import android.os.Bundle
+import android.provider.Settings
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -13,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -74,6 +78,9 @@ fun PawFxScreen() {
     var terminalId by remember { mutableStateOf("PAWFX-MT5-01") }
     var bridgeUrl by remember { mutableStateOf(BuildConfig.BRIDGE_BASE_URL) }
     var token by remember { mutableStateOf("") }
+    var licenseKey by remember { mutableStateOf("") }
+    var buyerEmail by remember { mutableStateOf("") }
+    val context = LocalContext.current
     var showToken by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("Masukkan HTTPS Bridge URL dan API Token untuk menghubungkan terminal.") }
     var busy by remember { mutableStateOf(false) }
@@ -280,11 +287,50 @@ fun PawFxScreen() {
                     Column(Modifier.padding(16.dp)) {
                         Text("API TOKEN", color = Neon, fontWeight = FontWeight.Bold)
                         OutlinedTextField(bridgeUrl, { bridgeUrl = it }, label = { Text("Bridge URL (HTTPS)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(token, { token = it }, label = { Text("API TOKEN") }, singleLine = true,
-                            visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
-                            trailingIcon = { TextButton(onClick = { showToken = !showToken }) { Text(if (showToken) "◉" else "◎", fontSize = 20.sp) } },
-                            modifier = Modifier.fillMaxWidth())
-                        Text("Isi URL HTTPS dan token yang sama dengan konfigurasi Bridge. Jangan bagikan token.", color = Muted, fontSize = 10.sp)
+                        OutlinedTextField(licenseKey, { licenseKey = it.uppercase() }, label = { Text("LICENSE KEY LIFETIME") }, singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                        Button(onClick = {
+                            if (licenseKey.isBlank() || !bridgeUrl.startsWith("https://")) {
+                                message = "Masukkan License Key dan HTTPS Bridge URL."
+                            } else {
+                                busy = true
+                                scope.launch {
+                                    message = withContext(Dispatchers.IO) {
+                                        try {
+                                            val device = Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
+                                                ?: throw IllegalStateException("Device ID tidak tersedia")
+                                            val body = JSONObject().put("licenseKey", licenseKey).put("deviceId", device)
+                                            val result = apiCall(bridgeUrl, "", "/api/license/activate", body)
+                                            token = result.getString("accessToken")
+                                            "Lisensi Lifetime aktif untuk perangkat ini."
+                                        } catch (e: Exception) { "Aktivasi gagal: " + e.message }
+                                    }
+                                    busy = false
+                                }
+                            }
+                        }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("AKTIFKAN LISENSI") }
+                        OutlinedTextField(buyerEmail, { buyerEmail = it }, label = { Text("EMAIL PEMBELIAN") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedButton(onClick = {
+                            if (buyerEmail.isBlank() || !bridgeUrl.startsWith("https://")) {
+                                message = "Masukkan email dan HTTPS Bridge URL."
+                            } else {
+                                busy = true
+                                scope.launch {
+                                    message = withContext(Dispatchers.IO) {
+                                        try {
+                                            val body = JSONObject().put("email", buyerEmail)
+                                            val result = apiCall(bridgeUrl, "", "/api/store/checkout", body)
+                                            withContext(Dispatchers.Main) {
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(result.getString("redirectUrl"))))
+                                            }
+                                            "Pembayaran dibuka. Simpan Order ID: " + result.getString("orderId")
+                                        } catch (e: Exception) { "Checkout gagal: " + e.message }
+                                    }
+                                    busy = false
+                                }
+                            }
+                        }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("BELI LIFETIME • MIDTRANS") }
+                        Text(if (token.isNotBlank()) "Lisensi aktif • akses hanya untuk perangkat ini" else "Beli sekali, aktif permanen pada satu HP.", color = Muted, fontSize = 10.sp)
                     }
                 }
             } else if (tab == "History") {
