@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -73,6 +74,7 @@ fun PawFxScreen() {
     var terminalId by remember { mutableStateOf("PAWFX-MT5-01") }
     var bridgeUrl by remember { mutableStateOf(BuildConfig.BRIDGE_BASE_URL) }
     var token by remember { mutableStateOf("") }
+    var showToken by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("Masukkan HTTPS Bridge URL dan API Token untuk menghubungkan terminal.") }
     var busy by remember { mutableStateOf(false) }
     var terminal by remember { mutableStateOf(JSONObject()) }
@@ -276,10 +278,12 @@ fun PawFxScreen() {
                 Spacer(Modifier.height(12.dp))
                 Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Panel)) {
                     Column(Modifier.padding(16.dp)) {
-                        Text("CONNECTION", color = Neon, fontWeight = FontWeight.Bold)
-                        OutlinedTextField(bridgeUrl, { bridgeUrl = it }, label = { Text("HTTPS Bridge URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(token, { token = it }, label = { Text("API Token") }, singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                        Text("API TOKEN", color = Neon, fontWeight = FontWeight.Bold)
+                        OutlinedTextField(bridgeUrl, { bridgeUrl = it }, label = { Text("Bridge URL (HTTPS)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(token, { token = it }, label = { Text("API TOKEN") }, singleLine = true,
+                            visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
+                            trailingIcon = { TextButton(onClick = { showToken = !showToken }) { Text(if (showToken) "HIDE" else "SHOW") } },
+                            modifier = Modifier.fillMaxWidth())
                         Text("Isi URL HTTPS dan token yang sama dengan konfigurasi Bridge. Jangan bagikan token.", color = Muted, fontSize = 10.sp)
                     }
                 }
@@ -296,8 +300,10 @@ fun PawFxScreen() {
                     Column(Modifier.padding(16.dp)) {
                         Text("SETTINGS", color = Neon, fontWeight = FontWeight.Bold)
                         OutlinedTextField(bridgeUrl, { bridgeUrl = it }, label = { Text("HTTPS Bridge URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(token, { token = it }, label = { Text("API Token") }, singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(token, { token = it }, label = { Text("API TOKEN") }, singleLine = true,
+                            visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
+                            trailingIcon = { TextButton(onClick = { showToken = !showToken }) { Text(if (showToken) "HIDE" else "SHOW") } },
+                            modifier = Modifier.fillMaxWidth())
                         Text("Terminal ID: $terminalId", color = Muted, fontSize = 11.sp)
                         Text("Security: token disimpan hanya pada sesi aplikasi ini. Jangan gunakan HTTP untuk koneksi trading.", color = Muted, fontSize = 10.sp)
                     }
