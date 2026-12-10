@@ -88,7 +88,7 @@ fun PawFxScreen() {
     var terminal by remember { mutableStateOf(JSONObject()) }
     var risk by remember { mutableStateOf(JSONObject()) }
     var logs by remember { mutableStateOf(listOf<String>()) }
-    var tab by remember { mutableStateOf("Bot") }
+    var tab by remember { mutableStateOf("Dashboard") }
     var showSymbols by remember { mutableStateOf(false) }
     var showLogs by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -287,7 +287,52 @@ fun PawFxScreen() {
                 Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Panel)) {
                     Column(Modifier.padding(16.dp)) {
                         Text("API TOKEN", color = Neon, fontWeight = FontWeight.Bold)
-                        OutlinedTextField(bridgeUrl, { bridgeUrl = it }, label = { Text("Bridge URL (HTTPS)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(bridgeUrl, { bridgeUrl = it.trim() }, label = { Text("Bridge URL (HTTPS)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(
+                            value = token,
+                            onValueChange = { token = it },
+                            label = { Text("API TOKEN") },
+                            singleLine = true,
+                            visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
+                            trailingIcon = {
+                                TextButton(onClick = { showToken = !showToken }) {
+                                    Text(if (showToken) "HIDE" else "SHOW", color = Neon, fontSize = 10.sp)
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Button(
+                            onClick = {
+                                if (!bridgeUrl.startsWith("https://") || token.isBlank()) {
+                                    message = "Masukkan HTTPS Bridge URL dan API Token."
+                                } else {
+                                    busy = true
+                                    scope.launch {
+                                        message = withContext(Dispatchers.IO) {
+                                            try {
+                                                val result = apiCall(bridgeUrl, token, "/api/status")
+                                                "LOGIN BERHASIL • Bridge terautentikasi. ${result.optJSONArray("terminals")?.length() ?: 0} terminal terdaftar."
+                                            } catch (e: Exception) {
+                                                token = ""
+                                                "LOGIN GAGAL: ${e.message}"
+                                            }
+                                        }
+                                        busy = false
+                                    }
+                                }
+                            },
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = Neon, contentColor = Color(0xFF07110D))
+                        ) {
+                            Text(if (busy) "CONNECTING..." else "LOGIN", fontWeight = FontWeight.Black)
+                        }
+                        OutlinedButton(
+                            onClick = { token = ""; terminal = JSONObject(); risk = JSONObject(); message = "Logout berhasil. Token dihapus dari memori aplikasi." },
+                            enabled = token.isNotBlank() && !busy,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("LOGOUT", color = Muted) }
+                        Text("Token hanya digunakan saat aplikasi berjalan dan tidak ditanam ke APK.", color = Muted, fontSize = 10.sp)
                         OutlinedTextField(licenseKey, { licenseKey = it.uppercase() }, label = { Text("LICENSE KEY LIFETIME") }, singleLine = true,
                             visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
                         Button(onClick = {
