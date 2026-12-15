@@ -1,78 +1,51 @@
-# PAW FX Mobile Scalper v0.3
+# PAW FX GOLD PRO V2 — MT5 Bridge (READ-ONLY)
 
-PAW FX is a starter integration for an Android control dashboard, Node.js bridge, and MetaTrader 4/5 Expert Advisors. It is **not audited or ready for live trading**. Test on demo first.
+This first bridge milestone sends telemetry from MT5 Desktop on Windows VPS to the Android app backend. It does **not** send trading commands and does not open, modify, or close positions.
 
-## Repository layout
+## Files
+- `server.py`: small Python API, listens on localhost only.
+- `../mt5/PAW_FX_MT5_Bridge_READONLY.mq5`: MT5 Expert Advisor that posts heartbeat telemetry.
 
-- src/main/java/com/pawfx/scalper/MainActivity.kt — Android Jetpack Compose dashboard.
-- src/main/AndroidManifest.xml — Android manifest.
-- index.js — Node.js + Express + SQLite bridge.
-- PAW_FX_MT4_Bridge.mq4 — MT4 EA.
-- PAW_FX_MT5_Bridge.mq5 — MT5 EA.
-- .github/workflows/ — source ZIP and Android build workflows.
+## 1. Start the API on Windows VPS
+Install Python 3.10+ on the VPS. Copy this repository to the VPS, then open PowerShell in the `bridge` folder.
 
-## Strategy (unchanged)
+Generate a long random token:
+```powershell
+$bytes = New-Object byte[] 48
+[Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
+$env:PAWFX_BRIDGE_TOKEN = [Convert]::ToBase64String($bytes)
+$env:PAWFX_BRIDGE_HOST = "127.0.0.1"
+$env:PAWFX_BRIDGE_PORT = "8787"
+python .\server.py
+```
+Keep the token private. Save it in a password manager; do not paste it into public issues or screenshots.
 
-- EMA 5 / EMA 20 crossover on closed candles.
-- RSI 14 filter: BUY at/above 52; SELL at/below 48.
-- ATR 14 stop distance = 1.5 × ATR; take profit = 1.5R.
-- Target risk = 0.5% equity per trade; one EA position per symbol/magic.
-- Default spread ceiling = 35 points.
-- No martingale, grid, or recovery multiplier.
+The API intentionally binds to `127.0.0.1`. Do not change it to `0.0.0.0` and do not open port 8787 directly to the internet.
 
-The strategy is rule-based, not machine learning, and does not guarantee profit.
+## 2. Publish it securely
+Provide HTTPS access through a private VPN such as Tailscale, or a properly configured HTTPS reverse proxy/tunnel such as Cloudflare Tunnel with Access policy. The public hostname must forward to `http://127.0.0.1:8787`. Do not expose the Python server directly. Keep bearer-token authentication enabled.
 
-## v0.3 features
+## 3. Install the read-only EA in MT5 Desktop
+1. In MT5 Desktop choose **File → Open Data Folder**.
+2. Open `MQL5/Experts` and copy `PAW_FX_MT5_Bridge_READONLY.mq5` there.
+3. Open MetaEditor, compile the EA, and attach it to the broker's Gold chart (for example XAUUSDm), preferably M5.
+4. In EA inputs set `BridgeBaseURL` to your HTTPS hostname (without a trailing slash) and `BridgeToken` to the same token used by the API.
+5. In MT5 **Tools → Options → Expert Advisors**, enable WebRequest and add the exact HTTPS hostname to the allowed URL list.
+6. Confirm the EA prints `heartbeat OK` in the Experts tab.
 
-- Server-side daily loss and maximum drawdown circuit breakers.
-- EA-side daily loss and drawdown guards as an additional local check.
-- Manual risk-lock reset command with an audit event. Reset only after reviewing account history and equity.
-- Emergency Stop disarms automation and attempts to close EA positions for the EA magic number on its current chart symbol.
-- Android dashboard polls terminal heartbeat, balance, equity, position count, risk metrics, and recent events.
-- API bearer-token comparison uses constant-time comparison; JSON size limits, basic rate limiting, and response security headers are enabled.
-- The Android app no longer embeds the shared API token in BuildConfig; the operator enters it into the app at runtime. It remains a shared-token starter, not a production identity system.
+This connector only reports the chart symbol and account telemetry. It has no trade execution functions.
 
-## Server setup
+## 4. Verify API
+From a trusted machine:
+```powershell
+Invoke-RestMethod -Uri "https://YOUR-BRIDGE-DOMAIN/health"
+$headers = @{ Authorization = "Bearer YOUR_TOKEN" }
+Invoke-RestMethod -Uri "https://YOUR-BRIDGE-DOMAIN/api/status" -Headers $headers
+```
+The status endpoint reports `connected: true` only while a heartbeat has arrived in the last 20 seconds.
 
-~~~bash
-cp .env.example .env
-# Set API_TOKEN to a cryptographically random value of at least 32 characters.
-npm install
-npm start
-~~~
-
-Set DAILY_LOSS_LIMIT_PCT and MAX_DRAWDOWN_PCT deliberately. Defaults are 3% and 10%. Put the service behind HTTPS (for example Caddy or Nginx), firewall the origin, protect the SQLite database, and back up the database. CORS_ORIGIN is optional and should contain only explicitly allowed browser origins; native Android and EA clients do not require browser CORS.
-
-## MT4 / MT5 setup
-
-1. Open the corresponding EA in the matching MetaEditor and compile it.
-2. Add the exact HTTPS bridge origin to the terminal's WebRequest allow-list.
-3. Set InpBridgeUrl, InpApiToken, and a unique InpTerminalId.
-4. Keep InpStartArmed=false and InpStartAuto=false; use the dashboard controls after confirming the demo connection.
-5. Verify broker tick value, tick size, contract size, volume step, minimum lot, stop distance, symbol suffix, and account currency.
-6. Forward-test each broker/instrument independently.
-
-EA-side daily baseline starts when the EA initializes and rolls at the broker terminal's day boundary. Server-side drawdown high-water data is stored in SQLite. A risk lock remains latched until a manual reset; a reset establishes a new equity baseline and should only be used after a deliberate review.
-
-## Android build
-
-Open the repository root in Android Studio, or use the GitHub Actions workflow to build app-debug.apk. Set the bridge URL in build.gradle for a private test build, or enter it in the app. The API token is entered at runtime and is not compiled into the APK.
-
-## Command behavior
-
-- START: arm the EA; it does not by itself enable auto trading.
-- AUTO_ON / AUTO_OFF: enable/disable automated entries.
-- STOP: disarm new entries; it does not close open positions.
-- CLOSE_ALL: attempts to close positions for the EA magic number on the current chart symbol.
-- EMERGENCY_STOP: disarms and attempts to close EA positions for the current chart symbol.
-- RESET_RISK: manually clears a latched risk lock and resets the equity baselines. This is not a routine action.
-
-## Known limitations before live use
-
-- Shared bearer token is still used by Android and EAs. Production needs user login, per-terminal credentials, short-lived scoped app tokens, secret rotation, and stronger authorization separation.
-- Command queue delivery/acknowledgment is basic; a terminal/network interruption can lose a claimed command. Do not rely on it as a sole emergency mechanism.
-- Emergency close is best-effort and symbol/magic scoped; it does not guarantee execution during market closure, disconnection, or broker rejection.
-- Risk calculations depend on broker-provided tick data and account equity. Validate them for each instrument and currency. The EA local drawdown peak resets when the EA is restarted; the server high-water record persists.
-- MetaEditor compilation and broker-specific forward tests must still be completed. APK CI build must pass before distributing the APK.
-
-No broker login password is requested by this project.
+## Security and next step
+- Never send your MT5 master/investor password, account number, or broker credentials to the Android app or bridge.
+- Use a demo account during testing.
+- Protect the VPS with Windows updates, firewall, strong login and MFA.
+- This milestone has no remote order endpoint. Trading controls must be designed and tested separately with explicit risk limits and independent safeguards.
